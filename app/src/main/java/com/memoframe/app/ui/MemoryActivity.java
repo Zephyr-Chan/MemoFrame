@@ -122,6 +122,7 @@ public final class MemoryActivity extends ToolActivity {
                         new AlertDialog.Builder(this).setTitle("保存应用内副本？").setNegativeButton("取消", null)
                                 .setPositiveButton("添加", (dialog, which) -> update(() -> stores.memories.add(id, chosen))).show());
             }));
+            if (!photos.isEmpty()) action("创作影像故事", () -> startActivity(StoryActivity.create(this, id)));
             action("管理事件", () -> manage(event, photos));
         });
     }

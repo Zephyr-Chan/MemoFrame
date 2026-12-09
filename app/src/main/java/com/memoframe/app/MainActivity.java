@@ -44,6 +44,7 @@ public final class MainActivity extends AppCompatActivity {
         Fragment fragment = switch (tab) {
             case 1 -> new com.memoframe.app.ui.LibraryFragment();
             case 2 -> new com.memoframe.app.ui.MemoryFragment();
+            case 3 -> new com.memoframe.app.ui.CreateFragment();
             default -> PageFragment.forTab(tab);
         };
         getSupportFragmentManager().beginTransaction().replace(R.id.page, fragment).commit();
