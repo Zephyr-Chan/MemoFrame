@@ -13,6 +13,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import com.memoframe.app.R;
 import com.memoframe.app.media.Photo;
 import com.memoframe.app.media.PhotoBitmaps;
@@ -135,9 +136,10 @@ public final class StoryActivity extends ToolActivity {
             clearPreview();
             preview = layout.findViewById(R.id.story_preview);
             RecyclerView grid = layout.findViewById(R.id.story_photos);
-            new PhotoGrid(grid, saved.items().size() > 3 ? 6 : 3, photo -> itemMenu(position(photo.id())),
-                    photo -> (position(photo.id()) + 1) + " · " + photo.name()).replace(
-                            saved.items().stream().map(Story.Item::photo).collect(Collectors.toList()));
+            PhotoGrid gridAdapter = new PhotoGrid(grid, saved.items().size() > 3 ? 6 : 3,
+                    photo -> itemMenu(position(photo.id())), photo -> (position(photo.id()) + 1) + " · " + photo.name());
+            gridAdapter.replace(saved.items().stream().map(Story.Item::photo).collect(Collectors.toList()));
+            enableDrag(grid, gridAdapter);
             content(layout);
             actions.removeAllViews();
             action("编辑故事", this::storyMenu);
@@ -146,6 +148,35 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    private void enableDrag(RecyclerView grid, PhotoGrid photos) {
+        int directions = ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT | ItemTouchHelper.UP | ItemTouchHelper.DOWN;
+        new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(directions, 0) {
+            private boolean moved;
+
+            @Override public int getMovementFlags(RecyclerView list, RecyclerView.ViewHolder item) {
+                return saving || exporting ? 0 : super.getMovementFlags(list, item);
+            }
+
+            @Override public boolean onMove(RecyclerView list, RecyclerView.ViewHolder current, RecyclerView.ViewHolder target) {
+                int from = current.getBindingAdapterPosition(), to = target.getBindingAdapterPosition();
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false;
+                photos.move(from, to);
+                moved = true;
+                return true;
+            }
+
+            @Override public void clearView(RecyclerView list, RecyclerView.ViewHolder holder) {
+                super.clearView(list, holder);
+                if (!moved) return;
+                moved = false;
+                List<Story.Item> order = photos.order().stream().map(photo -> story.items().get(position(photo.id())))
+                        .collect(Collectors.toList());
+                save(story.title(), story.template(), order);
+            }
+
+            @Override public void onSwiped(RecyclerView.ViewHolder item, int direction) { }
+        }).attachToRecyclerView(grid);
+    }
     private int position(long photo) {
         for (int i = 0; i < story.items().size(); i++) if (story.items().get(i).photo().id() == photo) return i;
         throw new IllegalArgumentException("草稿照片已更新");

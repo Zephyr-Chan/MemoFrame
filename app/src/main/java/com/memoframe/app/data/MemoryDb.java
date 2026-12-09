@@ -4,7 +4,6 @@ import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 public final class MemoryDb extends SQLiteOpenHelper {
@@ -24,9 +23,11 @@ public final class MemoryDb extends SQLiteOpenHelper {
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        try (InputStream input = context.getAssets().open("schema_v1.sql")) {
-            String schema = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            for (String statement : schema.split(";")) {
+        try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                context.getAssets().open("schema_v1.sql"), StandardCharsets.UTF_8))) {
+            StringBuilder schema = new StringBuilder();
+            for (String line; (line = reader.readLine()) != null; ) schema.append(line).append('\n');
+            for (String statement : schema.toString().split(";")) {
                 if (!statement.isBlank()) db.execSQL(statement);
             }
         } catch (IOException error) {

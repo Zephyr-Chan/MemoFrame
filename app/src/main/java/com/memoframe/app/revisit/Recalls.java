@@ -20,7 +20,6 @@ import java.util.Set;
 
 public final class Recalls {
     public static final String ENABLED = "recalls_enabled";
-    public static final String WIDGET_PHOTO = "widget_photo";
     public static final String REMIND = "recall_reminders";
 
     private final Context context;

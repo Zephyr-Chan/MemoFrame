@@ -133,7 +133,9 @@ public final class MediaLibrary {
                         imported = c.getLong(0);
                     }
                 }
-                batch.add(asset(source, "PICKER", name, resolver.getType(uri), descriptor.getStatSize(), imported, "ADDED"));
+                long taken = pickerTaken(resolver, uri);
+                batch.add(asset(source, "PICKER", name, resolver.getType(uri), descriptor.getStatSize(),
+                        taken == 0 ? imported : taken, taken == 0 ? "ADDED" : "TAKEN"));
             } catch (IOException | SecurityException inaccessible) {
                 // No index entry is created without read access.
             }
@@ -143,6 +145,21 @@ public final class MediaLibrary {
         return count;
     }
 
+    private static long pickerTaken(ContentResolver resolver, Uri uri) {
+        try (var stream = resolver.openInputStream(uri)) {
+            if (stream == null) return 0;
+            var exif = new android.media.ExifInterface(stream);
+            String value = exif.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL);
+            if (value == null) return 0;
+            var format = java.time.format.DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", java.util.Locale.ROOT);
+            var date = java.time.LocalDateTime.parse(value, format);
+            String offset = exif.getAttribute(android.media.ExifInterface.TAG_OFFSET_TIME_ORIGINAL);
+            return (offset == null ? date.atZone(ZoneId.systemDefault()).toInstant()
+                    : date.toInstant(java.time.ZoneOffset.of(offset))).toEpochMilli();
+        } catch (IOException | java.time.DateTimeException unsupportedMetadata) {
+            return 0;
+        }
+    }
     public void checkPickerAccess() {
         List<String> unavailable = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT id,source_uri FROM media_asset WHERE source_kind='PICKER'"

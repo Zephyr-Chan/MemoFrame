@@ -204,7 +204,24 @@ public final class MediaActivity extends ToolActivity {
         RecyclerView list = new RecyclerView(this);
         new PhotoGrid(list, 2, photo -> startActivity(detail(this, photo.id())),
                 photo -> photo.id() == photos.get(0).id() ? "建议代表图" : photo.name()).replace(photos);
-        new AlertDialog.Builder(this).setTitle("组内比较").setView(list).setPositiveButton("返回", null).show();
+        new AlertDialog.Builder(this).setTitle("组内比较").setView(list).setPositiveButton("返回", null)
+                .setNeutralButton("选两张并排查看", (dialog, which) ->
+                        EventDialogs.photos(this, "选择两张相似照片", photos, 2, this::sideBySide)).show();
+    }
+
+    private void sideBySide(List<Photo> photos) {
+        if (photos.size() != 2) {
+            status.setText("并排查看需要选择两张照片");
+            return;
+        }
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        int height = Math.round(276 * getResources().getDisplayMetrics().density);
+        for (Photo photo : photos) {
+            ImageView image = PhotoGrid.largeImage(this);
+            PhotoGrid.show(image, photo);
+            row.addView(image, new android.widget.LinearLayout.LayoutParams(0, height, 1));
+        }
+        new AlertDialog.Builder(this).setTitle("并排查看").setView(row).setPositiveButton("返回", null).show();
     }
 
     private record TrashRows(List<Photo> photos, Map<Long, String> reasons) {}

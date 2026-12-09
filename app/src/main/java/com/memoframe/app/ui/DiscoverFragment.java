@@ -28,6 +28,8 @@ public final class DiscoverFragment extends Fragment {
         links.add("待清理照片", "", () -> startActivity(MediaActivity.open(requireContext(), "trash")));
         links.add("打开影像库", "", () -> ((MainActivity) requireActivity()).open(1));
         links.add("继续创作", "", () -> ((MainActivity) requireActivity()).open(3));
+        links.add("作品档案", "", () -> startActivity(ArchiveActivity.open(requireContext())));
+        links.add("设置与统计", "", () -> startActivity(SettingsActivity.open(requireContext())));
         body.addView(links.view);
     }
 }

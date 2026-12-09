@@ -15,6 +15,12 @@ public final class MainActivity extends AppCompatActivity {
     private int selected;
 
     @Override protected void onCreate(Bundle state) {
+        int night = Stores.get(this).preferences.getInt("theme_index", 0);
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(switch (night) {
+            case 1 -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;
+            case 2 -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;
+            default -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        });
         super.onCreate(state);
         setContentView(R.layout.activity_main);
         inset(findViewById(R.id.root));

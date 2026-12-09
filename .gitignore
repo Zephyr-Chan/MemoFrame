@@ -6,3 +6,5 @@ local.properties
 *.jks
 *.keystore
 captures/
+
+gradle/gradle-daemon-jvm.properties

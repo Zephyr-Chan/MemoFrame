@@ -1,0 +1,19 @@
+拾忆 MemoFrame
+
+AndroidX AppCompat、Activity、RecyclerView、CameraX、WorkManager
+Android Open Source Project。Apache License 2.0。
+本应用通过 Maven 依赖调用发布版，保留 LICENSE、NOTICE，未修改库源码。
+
+Glide 4.16.0
+Copyright 2014 Google, Inc. All rights reserved.
+上游许可证及第三方声明完整保存在 Glide-4.16.0-LICENSE.txt。
+
+Keepix
+借鉴公开介绍中的本地扫描、相似图片建议和滑动整理流程。
+无法取得原仓库的可核验源码和许可版本。指纹、查询和整理逻辑使用本工程独立 Java 实现。
+
+TraceCam
+参考公开 README 的构图叠加交互，仓库未见明确许可。叠加、拍摄和滑杆使用独立实现。
+
+PhotoEditor（MIT）与 uCrop（Apache-2.0）
+已核对上游许可。当前故事裁剪、旋转和导出共用本工程的 Canvas 渲染器及可重放参数。发布包无这两个库。

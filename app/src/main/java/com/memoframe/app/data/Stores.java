@@ -17,14 +17,11 @@ public final class Stores {
     public final SharedPreferences preferences;
     public final ExecutorService io = Executors.newSingleThreadExecutor();
 
-    private static Stores instance;
-
-    public static synchronized Stores get(Context context) {
-        if (instance == null) instance = new Stores(context.getApplicationContext());
-        return instance;
+    public static Stores get(Context context) {
+        return ((com.memoframe.app.MemoFrameApp) context.getApplicationContext()).stores();
     }
 
-    private Stores(Context app) {
+    public Stores(com.memoframe.app.MemoFrameApp app) {
         this.app = app;
         db = new MemoryDb(app);
         media = new com.memoframe.app.media.MediaLibrary(app, db);

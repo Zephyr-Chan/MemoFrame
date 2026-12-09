@@ -33,9 +33,16 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
     }
 
     public void replace(List<Photo> photos) {
+        List<Photo> old = new ArrayList<>(rows);
+        var changes = androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+            @Override public int getOldListSize() { return old.size(); }
+            @Override public int getNewListSize() { return photos.size(); }
+            @Override public boolean areItemsTheSame(int before, int after) { return old.get(before).id() == photos.get(after).id(); }
+            @Override public boolean areContentsTheSame(int before, int after) { return old.get(before).equals(photos.get(after)); }
+        });
         rows.clear();
         rows.addAll(photos);
-        notifyDataSetChanged();
+        changes.dispatchUpdatesTo(this);
     }
 
     public void append(List<Photo> photos) {
@@ -44,6 +51,13 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
         notifyItemRangeInserted(start, photos.size());
     }
 
+    public void move(int from, int to) {
+        Photo photo = rows.remove(from);
+        rows.add(to, photo);
+        notifyItemMoved(from, to);
+    }
+
+    public List<Photo> order() { return new ArrayList<>(rows); }
     @Override public long getItemId(int position) { return rows.get(position).id(); }
     @Override public int getItemCount() { return rows.size(); }
 
@@ -71,7 +85,7 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
         Uri uri = photo.uri(view.getContext().getFilesDir());
         view.setContentDescription(photo.name());
         var request = Glide.with(view).load(uri).placeholder(R.color.selected).error(R.color.selected);
-        if (photo.privatePath() == null) request.diskCacheStrategy(DiskCacheStrategy.NONE).skipMemoryCache(true);
+        if (photo.privatePath() == null) request = request.diskCacheStrategy(DiskCacheStrategy.NONE).skipMemoryCache(true);
         request.into(view);
     }
 

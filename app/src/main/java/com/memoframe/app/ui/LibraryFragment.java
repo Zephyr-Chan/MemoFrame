@@ -172,7 +172,10 @@ public final class LibraryFragment extends Fragment {
                 .setItems(new String[]{"滑动整理", "相似建议", "待清理", "重选相册访问范围"}, (dialog, which) -> {
                     if (which == 3) {
                         stores.preferences.edit().putBoolean("scan_enabled", true).apply();
-                        permissions.launch(PhotoAccess.permissions());
+                        if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.FULL) {
+                            startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", requireContext().getPackageName(), null)));
+                        } else permissions.launch(PhotoAccess.permissions());
                     } else startActivity(MediaActivity.open(requireContext(), modes[which]));
                 }).show();
     }

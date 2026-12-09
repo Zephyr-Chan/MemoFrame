@@ -18,6 +18,10 @@ public final class CreateFragment extends Fragment {
         create.setText("新建影像故事");
         create.setVisibility(View.VISIBLE);
         create.setOnClickListener(view -> startActivity(StoryActivity.create(requireContext(), 0)));
+        Button archive = root.findViewById(R.id.secondary);
+        archive.setVisibility(View.VISIBLE);
+        archive.setText("作品档案");
+        archive.setOnClickListener(view -> startActivity(ArchiveActivity.open(requireContext())));
     }
 
     @Override public void onResume() {
