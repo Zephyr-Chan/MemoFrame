@@ -8,7 +8,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import com.memoframe.app.data.Stores;
-import com.memoframe.app.ui.PageFragment;
+import com.memoframe.app.ui.DiscoverFragment;
 
 public final class MainActivity extends AppCompatActivity {
     private final int[] navigation = {R.id.nav_discover, R.id.nav_library, R.id.nav_memory, R.id.nav_create};
@@ -25,6 +25,7 @@ public final class MainActivity extends AppCompatActivity {
         selected = state == null ? 0 : state.getInt("tab");
         markSelected();
         if (state == null) open(selected);
+        com.memoframe.app.revisit.DailyMemoryWorker.schedule(this);
         Stores stores = Stores.get(this);
         stores.io.execute(() -> {
             try {
@@ -45,7 +46,7 @@ public final class MainActivity extends AppCompatActivity {
             case 1 -> new com.memoframe.app.ui.LibraryFragment();
             case 2 -> new com.memoframe.app.ui.MemoryFragment();
             case 3 -> new com.memoframe.app.ui.CreateFragment();
-            default -> PageFragment.forTab(tab);
+            default -> new DiscoverFragment();
         };
         getSupportFragmentManager().beginTransaction().replace(R.id.page, fragment).commit();
     }

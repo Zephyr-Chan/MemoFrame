@@ -2,8 +2,17 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <application android:allowBackup="false" android:label="@string/app_name"
         android:theme="@style/Theme.MemoFrame">
+        <activity android:name=".ui.RecallActivity" android:exported="false" />
+        <activity android:name=".ui.RevisitActivity" android:exported="false" />
+        <receiver android:name=".revisit.MemoryWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_memory_info" />
+        </receiver>
         <service android:name=".story.ExportService" android:exported="false" />
         <activity android:name=".ui.StoryActivity" android:exported="false" />
         <activity android:name=".ui.MemoryActivity" android:exported="false" />

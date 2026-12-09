@@ -1,0 +1,7 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#121913">
+    <androidx.camera.view.PreviewView android:id="@+id/camera_preview"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
+    <com.memoframe.app.ui.AlignmentView android:id="@+id/reference_overlay"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
+</FrameLayout>

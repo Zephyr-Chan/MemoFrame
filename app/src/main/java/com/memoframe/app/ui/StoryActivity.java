@@ -90,6 +90,12 @@ public final class StoryActivity extends ToolActivity {
 
     private void create() {
         long event = getIntent().getLongExtra("event", 0);
+        long[] pair = getIntent().getLongArrayExtra("pair");
+        if (pair != null && pair.length == 2) {
+            run(() -> List.of(stores.media.photo(pair[0]), stores.media.photo(pair[1])),
+                    photos -> confirmNew(event, "PAIR", photos));
+            return;
+        }
         new AlertDialog.Builder(this).setTitle("选取故事模板")
                 .setItems(new String[]{"双图对照 · 2 张", "时间轴故事 · 1–6 张"}, (dialog, which) -> {
                     String template = which == 0 ? "PAIR" : "TIMELINE";

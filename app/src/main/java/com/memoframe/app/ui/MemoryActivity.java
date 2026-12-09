@@ -123,6 +123,7 @@ public final class MemoryActivity extends ToolActivity {
                                 .setPositiveButton("添加", (dialog, which) -> update(() -> stores.memories.add(id, chosen))).show());
             }));
             if (!photos.isEmpty()) action("创作影像故事", () -> startActivity(StoryActivity.create(this, id)));
+            if (!photos.isEmpty()) action("时光回访", () -> startActivity(RevisitActivity.open(this, "list", id, 0)));
             action("管理事件", () -> manage(event, photos));
         });
     }
@@ -144,7 +145,7 @@ public final class MemoryActivity extends ToolActivity {
 
     private void manage(MemoryEvent event, List<Photo> photos) {
         new AlertDialog.Builder(this).setTitle("管理事件")
-                .setItems(new String[]{"编辑标题、故事与标签", "合并到另一事件", "拆分照片为新事件", "删除事件"},
+                .setItems(new String[]{"编辑标题、故事与标签", "合并到另一事件", "拆分照片为新事件", "删除事件", event.hidden() ? "恢复回顾" : "从回顾中隐藏"},
                         (dialog, which) -> {
                             if (which == 0) EventDialogs.details(this, "编辑事件",
                                     new EventDialogs.Details(event.title(), event.description(), event.tags()), null,
@@ -157,6 +158,10 @@ public final class MemoryActivity extends ToolActivity {
                                                 info -> run(() -> stores.memories.split(id, info.title(), info.description(), info.tags(), chosen),
                                                         created -> startActivity(open(this, "detail", created)))));
                             }
+                            if (which == 4) update(() -> {
+                                stores.memories.hidden(id, !event.hidden());
+                                com.memoframe.app.revisit.MemoryWidget.refresh(stores.app);
+                            });
                             if (which == 3) new AlertDialog.Builder(this).setTitle("删除这个事件？")
                                     .setMessage("原图和创作草稿仍会保留，当前事件的照片关联及回访记录将移除。")
                                     .setNegativeButton("取消", null).setPositiveButton("删除事件",
