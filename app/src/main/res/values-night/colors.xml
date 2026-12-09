@@ -1,0 +1,9 @@
+<resources>
+    <color name="paper">#171E19</color>
+    <color name="ink">#E8EDE5</color>
+    <color name="muted">#B7C3B6</color>
+    <color name="accent">#A5D0B5</color>
+    <color name="line">#3F4C42</color>
+    <color name="surface">#242E27</color>
+    <color name="selected">#344B3D</color>
+</resources>

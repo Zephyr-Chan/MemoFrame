@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">拾忆</string>
+    <string name="discover">发现</string>
+    <string name="library">影像</string>
+    <string name="memory">记忆</string>
+    <string name="create">创作</string>
+    <string name="discover_title">拾起一段回忆</string>
+    <string name="library_title">影像库</string>
+    <string name="memory_title">记忆事件</string>
+    <string name="create_title">影像创作</string>
+    <string name="library_access">选择相册访问范围</string>
+    <string name="access_full">可访问整个照片库</string>
+    <string name="access_partial">仅可访问已选择的照片</string>
+    <string name="access_none">尚未授权扫描照片库</string>
+    <string name="open_library">打开影像库</string>
+    <string name="db_error">无法打开本地数据</string>
+</resources>
