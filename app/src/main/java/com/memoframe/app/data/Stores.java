@@ -7,6 +7,8 @@ import java.util.concurrent.Executors;
 
 public final class Stores {
     public final MemoryDb db;
+    public final com.memoframe.app.memory.MemoryStore memories;
+    public final com.memoframe.app.media.AssetStore assets;
     public final Context app;
     public final com.memoframe.app.media.MediaLibrary media;
     public final SharedPreferences preferences;
@@ -23,6 +25,8 @@ public final class Stores {
         this.app = app;
         db = new MemoryDb(app);
         media = new com.memoframe.app.media.MediaLibrary(app, db);
+        assets = new com.memoframe.app.media.AssetStore(app);
+        memories = new com.memoframe.app.memory.MemoryStore(db, media, assets);
         preferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE);
     }
 }

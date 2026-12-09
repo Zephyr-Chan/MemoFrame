@@ -89,6 +89,7 @@ public final class MediaActivity extends ToolActivity {
                 enableActions(false);
                 run(() -> { stores.media.favorite(id, !photo.favorite()); return id; }, ignored -> detail());
             });
+            action("归入记忆事件", () -> startActivity(MemoryActivity.open(this, "attach", id)));
             action("加入待清理", () -> run(() -> stores.media.review(id, "trash"),
                     ignored -> status.setText("已加入待清理，原图仍在系统相册")));
         });

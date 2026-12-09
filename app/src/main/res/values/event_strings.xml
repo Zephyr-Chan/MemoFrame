@@ -1,0 +1,5 @@
+<resources>
+    <string name="event_name">事件标题</string>
+    <string name="event_story">故事或备注</string>
+    <string name="event_tags">标签，以逗号分隔</string>
+</resources>
