@@ -1,9 +1,11 @@
 <resources>
-    <color name="paper">#F8F6F0</color>
-    <color name="ink">#232B24</color>
-    <color name="muted">#586358</color>
-    <color name="accent">#355F4C</color>
-    <color name="line">#DDDCD2</color>
+    <color name="paper">#F6F7F1</color>
+    <color name="ink">#182820</color>
+    <color name="muted">#465A50</color>
+    <color name="accent">#235743</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="line">#D9E3D9</color>
     <color name="surface">#FFFFFF</color>
-    <color name="selected">#DCEBDF</color>
+    <color name="surface_variant">#EDF2EA</color>
+    <color name="selected">#DCEBDD</color>
 </resources>

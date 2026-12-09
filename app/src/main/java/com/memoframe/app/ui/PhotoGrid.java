@@ -17,15 +17,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
     private final List<Photo> rows = new ArrayList<>();
     private final Consumer<Photo> selected;
     private final Function<Photo, String> captions;
+    private final Predicate<Photo> checked;
 
     public PhotoGrid(RecyclerView grid, int span, Consumer<Photo> selected, Function<Photo, String> captions) {
+        this(grid, span, selected, captions, photo -> false);
+    }
+
+    public PhotoGrid(RecyclerView grid, int span, Consumer<Photo> selected, Function<Photo, String> captions,
+                     Predicate<Photo> checked) {
         this.selected = selected;
         this.captions = captions;
+        this.checked = checked;
         setHasStableIds(true);
         setStateRestorationPolicy(StateRestorationPolicy.PREVENT_WHEN_EMPTY);
         grid.setLayoutManager(new GridLayoutManager(grid.getContext(), span));
@@ -69,9 +77,26 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
         Photo photo = rows.get(position);
         holder.caption.setText(captions.apply(photo));
         show(holder.image, photo);
+        markSelection(holder, photo);
         holder.itemView.setOnClickListener(view -> selected.accept(photo));
     }
 
+    public void updateSelection(Photo photo) {
+        int position = rows.indexOf(photo);
+        if (position >= 0) notifyItemChanged(position, "selection");
+    }
+
+    private void markSelection(Holder holder, Photo photo) {
+        boolean selected = checked.test(photo);
+        holder.check.setVisibility(selected ? View.VISIBLE : View.GONE);
+        holder.itemView.setSelected(selected);
+        holder.itemView.setStateDescription(selected ? holder.itemView.getContext().getString(R.string.photo_selection_selected) : null);
+    }
+
+    @Override public void onBindViewHolder(Holder holder, int position, List<Object> payloads) {
+        if (payloads.isEmpty()) onBindViewHolder(holder, position);
+        else markSelection(holder, rows.get(position));
+    }
     @Override public void onViewRecycled(Holder holder) { Glide.with(holder.image).clear(holder.image); }
 
     public static ImageView largeImage(Context context) {
@@ -91,11 +116,12 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
 
     static final class Holder extends RecyclerView.ViewHolder {
         final ImageView image;
-        final TextView caption;
+        final TextView caption, check;
         Holder(View view) {
             super(view);
             image = view.findViewById(R.id.photo);
             caption = view.findViewById(R.id.caption);
+            check = view.findViewById(R.id.photo_check);
         }
     }
 }

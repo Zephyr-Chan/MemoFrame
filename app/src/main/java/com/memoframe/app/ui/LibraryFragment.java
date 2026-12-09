@@ -1,11 +1,15 @@
 package com.memoframe.app.ui;
 
 import android.app.DatePickerDialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
+import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
@@ -14,6 +18,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
+import com.memoframe.app.media.DemoMedia;
 import com.memoframe.app.media.MediaLibrary;
 import com.memoframe.app.media.PhotoAccess;
 import java.time.LocalDate;
@@ -22,19 +27,23 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 public final class LibraryFragment extends Fragment {
-    private final androidx.activity.result.ActivityResultLauncher<String[]> permissions =
+    private final ActivityResultLauncher<String[]> permissions =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> reload(true));
-    private final androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest> picker =
+    private final ActivityResultLauncher<PickVisualMediaRequest> picker =
             registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(50), uris -> {
                 if (!uris.isEmpty()) task(() -> this.stores.media.importPicked(uris), count -> {
+                    if (count > 0) {
+                        filter = "";
+                        date = null;
+                    }
                     reload(false);
-                    this.status.setText(count + " 张照片已导入");
                 }, this::error);
             });
     private Stores stores;
     private PhotoGrid adapter;
     private TextView status;
-    private Button scan;
+    private Button scan, filterButton, emptyAction;
+    private View emptyPanel;
     private CancellationSignal signal;
     private String filter = "";
     private LocalDate date;
@@ -43,14 +52,26 @@ public final class LibraryFragment extends Fragment {
 
     public LibraryFragment() { super(R.layout.fragment_library); }
 
+    public static LibraryFragment demo() {
+        LibraryFragment page = new LibraryFragment();
+        Bundle arguments = new Bundle();
+        arguments.putString("filter", DemoMedia.FILTER);
+        page.setArguments(arguments);
+        return page;
+    }
+
     @Override public void onViewCreated(View root, Bundle saved) {
         stores = Stores.get(requireContext());
-        if (saved != null) {
-            filter = saved.getString("filter", "");
-            if (saved.containsKey("date")) date = LocalDate.parse(saved.getString("date"));
+        Bundle initial = saved == null ? getArguments() : saved;
+        if (initial != null) {
+            filter = initial.getString("filter", "");
+            if (initial.containsKey("date")) date = LocalDate.parse(initial.getString("date"));
         }
         status = root.findViewById(R.id.status);
         scan = root.findViewById(R.id.scan);
+        filterButton = root.findViewById(R.id.filter);
+        emptyPanel = root.findViewById(R.id.library_empty);
+        emptyAction = root.findViewById(R.id.library_demo);
         scan.setOnClickListener(view -> {
             if (signal != null) {
                 signal.cancel();
@@ -62,11 +83,13 @@ public final class LibraryFragment extends Fragment {
         });
         root.findViewById(R.id.import_photos).setOnClickListener(v -> picker.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()));
-        root.findViewById(R.id.filter).setOnClickListener(v -> filters());
+        filterButton.setOnClickListener(v -> filters());
         root.findViewById(R.id.media_tools).setOnClickListener(v -> tools());
         RecyclerView grid = root.findViewById(R.id.grid);
-        adapter = new PhotoGrid(grid, 3, photo -> startActivity(MediaActivity.detail(requireContext(), photo.id())),
-                photo -> (photo.favorite() ? "★ " : "") + photo.date());
+        int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 3;
+        adapter = new PhotoGrid(grid, columns, photo -> startActivity(MediaActivity.detail(requireContext(), photo.id())),
+                photo -> (photo.favorite() ? "★ " : "") + (photo.privatePath() != null && photo.privatePath().startsWith(DemoMedia.FOLDER)
+                        ? photo.name().replaceFirst("^演示 · ", "") : photo.date()));
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView list, int dx, int dy) {
                 var manager = (GridLayoutManager) list.getLayoutManager();
@@ -110,6 +133,7 @@ public final class LibraryFragment extends Fragment {
         var pending = new CancellationSignal();
         signal = refresh ? pending : null;
         loading = true;
+        if (offset == 0) emptyPanel.setVisibility(View.GONE);
         scan.setText(refresh ? "取消扫描" : getString(R.string.scan));
         if (refresh) status.setText("正在检查照片权限和索引…");
         task(() -> {
@@ -133,8 +157,15 @@ public final class LibraryFragment extends Fragment {
                 case SELECTED -> R.string.access_partial;
                 case NONE -> R.string.access_none;
             };
-            status.setText(getString(scope) + (adapter.getItemCount() == 0 ? " · 没有符合条件的照片" : "")
-                    + ("favorites".equals(nextFilter) ? " · 珍藏" : "") + (nextDate == null ? "" : " · " + nextDate));
+            if (DemoMedia.FILTER.equals(nextFilter)) {
+                status.setText(getString(R.string.demo_scope, adapter.getItemCount()));
+            } else status.setText(scope);
+            filterButton.setText(nextDate != null ? nextDate.toString() : switch (nextFilter) {
+                case "favorites" -> "珍藏";
+                case DemoMedia.FILTER -> getString(R.string.sort_demo);
+                default -> getString(R.string.filter);
+            });
+            if (adapter.getItemCount() == 0) showEmpty(root);
         }, error -> {
             if (request != generation) return;
             finishLoad();
@@ -148,9 +179,39 @@ public final class LibraryFragment extends Fragment {
         scan.setText(R.string.scan);
     }
 
+    private void showEmpty(View root) {
+        boolean filtered = date != null || "favorites".equals(filter);
+        ((TextView) root.findViewById(R.id.library_empty_title)).setText(filtered ? R.string.filter_empty : R.string.library_empty);
+        ((TextView) root.findViewById(R.id.library_empty_note)).setText(filtered ? R.string.filter_clear_note : R.string.demo_detail);
+        emptyPanel.setVisibility(View.VISIBLE);
+        emptyAction.setEnabled(true);
+        emptyAction.setText(filtered ? R.string.filter_clear : R.string.demo_load);
+        emptyAction.setOnClickListener(v -> {
+            if (filtered) {
+                filter = "";
+                date = null;
+                reload(false);
+            } else loadDemo();
+        });
+    }
+
+    private void loadDemo() {
+        emptyAction.setEnabled(false);
+        emptyAction.setText(R.string.demo_loading);
+        task(() -> stores.demo.load(LocalDate.now()), count -> {
+            filter = DemoMedia.FILTER;
+            date = null;
+            reload(false);
+        }, issue -> {
+            emptyAction.setEnabled(true);
+            emptyAction.setText(R.string.demo_load);
+            error(issue);
+        });
+    }
+
     private void filters() {
         new AlertDialog.Builder(requireContext()).setTitle("筛选影像")
-                .setItems(new String[]{"全部", "珍藏", "指定日期"}, (dialog, which) -> {
+                .setItems(new String[]{"全部照片", "珍藏", "指定日期", getString(R.string.sort_demo)}, (dialog, which) -> {
                     if (which == 2) {
                         LocalDate initial = date == null ? LocalDate.now() : date;
                         new DatePickerDialog(requireContext(), (view, year, month, day) -> {
@@ -159,7 +220,11 @@ public final class LibraryFragment extends Fragment {
                             reload(false);
                         }, initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
                     } else {
-                        filter = which == 1 ? "favorites" : "";
+                        filter = switch (which) {
+                            case 1 -> "favorites";
+                            case 3 -> DemoMedia.FILTER;
+                            default -> "";
+                        };
                         date = null;
                         reload(false);
                     }
@@ -173,8 +238,8 @@ public final class LibraryFragment extends Fragment {
                     if (which == 3) {
                         stores.preferences.edit().putBoolean("scan_enabled", true).apply();
                         if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.FULL) {
-                            startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.fromParts("package", requireContext().getPackageName(), null)));
+                            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", requireContext().getPackageName(), null)));
                         } else permissions.launch(PhotoAccess.permissions());
                     } else startActivity(MediaActivity.open(requireContext(), modes[which]));
                 }).show();

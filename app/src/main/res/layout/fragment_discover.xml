@@ -1,0 +1,67 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="13dp" android:paddingBottom="20dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@drawable/ic_memoframe"
+                android:importantForAccessibility="no" />
+            <TextView style="@style/PageHeading" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="9dp" android:text="@string/app_name" />
+            <ImageButton android:id="@+id/discover_settings" android:layout_width="48dp" android:layout_height="48dp"
+                android:background="@drawable/action_soft" android:scaleType="center" android:src="@drawable/ic_settings"
+                app:tint="@color/accent" android:contentDescription="@string/settings_stats" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/discover_today" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:background="@drawable/hero_shape" android:clipToOutline="true"
+            android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground"
+            android:contentDescription="@string/recall_today">
+            <ImageView android:id="@+id/discover_hero" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="centerCrop" android:importantForAccessibility="no" />
+            <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/hero_gradient" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="209dp"
+                android:gravity="bottom" android:orientation="vertical" android:padding="19dp"
+                android:importantForAccessibility="noHideDescendants">
+                <TextView android:id="@+id/discover_date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="#E6F1EC" android:textSize="13sp" android:fontFamily="sans-serif-medium" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:textSize="29sp" android:fontFamily="sans-serif-medium"
+                        android:textColor="#FFFFFF" android:text="@string/recall_today" />
+                    <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="7dp"
+                        android:background="@drawable/hero_shape" android:src="@drawable/ic_arrow" />
+                </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp" android:textColor="#E6F1EC"
+                    android:textSize="14sp" android:text="@string/recall_today_detail" />
+            </LinearLayout>
+        </FrameLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:orientation="horizontal" android:baselineAligned="false">
+            <TextView android:id="@+id/discover_random" style="@style/TileLabel" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_marginEnd="5dp" android:drawableStart="@drawable/ic_shuffle" android:text="@string/recall_random" />
+            <TextView android:id="@+id/discover_candidates" style="@style/TileLabel" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_marginStart="5dp" android:drawableStart="@drawable/ic_memory" android:text="@string/memory_candidates" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:orientation="horizontal" android:baselineAligned="false">
+            <TextView android:id="@+id/discover_trash" style="@style/TileLabel" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_marginEnd="5dp" android:drawableStart="@drawable/ic_trash" android:text="@string/cleanup_title" />
+            <TextView android:id="@+id/discover_archive" style="@style/TileLabel" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_marginStart="5dp" android:drawableStart="@drawable/ic_archive" android:text="@string/archive_title" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="21dp" android:padding="16dp" android:background="@drawable/shape_demo"
+            android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium" android:textColor="@color/ink" android:textSize="17sp"
+                android:text="@string/demo_title" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                android:textColor="@color/muted" android:textSize="13sp" android:text="@string/demo_detail" />
+            <Button android:id="@+id/discover_demo" style="@style/ActionPrimary" android:layout_marginTop="12dp"
+                android:text="@string/demo_load" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

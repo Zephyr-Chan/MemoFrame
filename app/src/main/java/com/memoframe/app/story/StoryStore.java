@@ -23,7 +23,7 @@ public final class StoryStore {
     private final AssetStore assets;
     private final MediaLibrary media;
 
-    public record Draft(long id, String title, String template, long updated) {}
+    public record Draft(long id, String title, String template, long updated, Photo cover) {}
     public record Export(long id, long story, String title, Uri uri, String mime, long created) {}
 
     public StoryStore(MemoryDb db, AssetStore assets, MediaLibrary media) {
@@ -109,9 +109,14 @@ public final class StoryStore {
 
     public List<Draft> drafts() {
         List<Draft> result = new ArrayList<>();
-        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT id,title,template,updated_at"
-                + " FROM creation_project ORDER BY updated_at DESC,id DESC", null)) {
-            while (c.moveToNext()) result.add(new Draft(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3)));
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT p.id AS project_id,p.title,p.template,"
+                + "p.updated_at AS draft_updated,a.* FROM creation_project p"
+                + " LEFT JOIN creation_item i ON i.project_id=p.id AND i.position=0"
+                + " LEFT JOIN media_asset a ON a.id=i.asset_id ORDER BY p.updated_at DESC,p.id DESC", null)) {
+            while (c.moveToNext()) {
+                Photo cover = c.isNull(c.getColumnIndexOrThrow("id")) ? null : Photo.read(c);
+                result.add(new Draft(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), cover));
+            }
         }
         return result;
     }

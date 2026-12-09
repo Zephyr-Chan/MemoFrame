@@ -38,3 +38,12 @@ adb -s emulator-5554 shell am start -W -n com.memoframe.app/.MainActivity
 API 30 和 33 真机／模拟器运行、实体手机相机和 OEM 桌面行为尚未实测。系统回收部分成功、磁盘耗尽、长时峰值、相机旋转与拒绝后的深度流程、TalkBack 等需单独验证。桌面组件按默认隐私边界展示文字摘要。合成媒体测试地点仅为测试模拟器。
 
 开源来源、版本选择与授权见 [依赖与开源说明](DEPENDENCIES.md)。运行与安装见 [工程说明](../README.md)。
+
+## V1.0.1 界面和演示相册
+
+- 使用 Java、原生 XML、RecyclerView 和 Glide 实现新版首页、影像网格、缩略图多选及档案分栏。SQLite 结构保持 V1。
+- 四张生成照片构成六张私有演示素材，包含两组日期及用于识别的重复样片。用 AndroidJUnitRunner 检查了导入幂等、保留原有收藏及日期、两组候选和文件可解码。
+- 实走候选记忆、缩略图选片、生成双图草稿、导出 PNG、档案查看及分类过滤。相似建议识别出了两组。
+- 待清理仍需 Android 系统确认。V1.0.1 允许在弹出系统确认前选中一部分照片。设备测试验证取消时保留队列，确认时只回收点选的测试图，另一张待清理测试图不受影响。
+- 在 Android 15 模拟器用 `adb install -r` 覆盖安装调试 APK。签名校验通过，包中包含 arm64-v8a、armeabi-v7a、x86 和 x86_64 的原生库。最低系统为 Android 11（API 30）。本轮无实体设备连接。
+- 最终构建和 1 项单测通过。Lint 0 个错误。API 35 用 ADB 直接运行完整 AndroidJUnitRunner 套件，结果为 OK (9 tests)。

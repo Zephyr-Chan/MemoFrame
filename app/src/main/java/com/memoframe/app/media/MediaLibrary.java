@@ -179,6 +179,10 @@ public final class MediaLibrary {
         List<String> args = new ArrayList<>();
         String where = VISIBLE;
         if ("favorites".equals(filter)) where += " AND a.favorite=1";
+        if (DemoMedia.FILTER.equals(filter)) {
+            where += " AND a.private_path LIKE ?";
+            args.add(DemoMedia.FOLDER + "%");
+        }
         if ("unreviewed".equals(filter)) {
             where += " AND a.reviewed=0 AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)";
         }
@@ -276,10 +280,11 @@ public final class MediaLibrary {
         return null;
     }
 
-    public List<Photo> eligibleTrash() {
+    public List<Photo> eligibleTrash(Set<Long> selected) {
         List<Photo> result = new ArrayList<>();
         for (Photo photo : queued()) {
-            if (cleanupBlock(photo) == null && Boolean.FALSE.equals(trashed(Uri.parse(photo.source())))) {
+            if (selected.contains(photo.id()) && cleanupBlock(photo) == null
+                    && Boolean.FALSE.equals(trashed(Uri.parse(photo.source())))) {
                 result.add(photo);
                 if (result.size() == 100) break;
             }

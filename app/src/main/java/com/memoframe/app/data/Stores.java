@@ -7,6 +7,7 @@ import java.util.concurrent.Executors;
 
 public final class Stores {
     public final MemoryDb db;
+    public final com.memoframe.app.media.DemoMedia demo;
     public final com.memoframe.app.revisit.Recalls recalls;
     public final com.memoframe.app.revisit.RevisitStore revisits;
     public final com.memoframe.app.story.StoryStore stories;
@@ -24,6 +25,7 @@ public final class Stores {
     public Stores(com.memoframe.app.MemoFrameApp app) {
         this.app = app;
         db = new MemoryDb(app);
+        demo = new com.memoframe.app.media.DemoMedia(app, db, app.getFilesDir());
         media = new com.memoframe.app.media.MediaLibrary(app, db);
         assets = new com.memoframe.app.media.AssetStore(app);
         memories = new com.memoframe.app.memory.MemoryStore(db, media, assets);

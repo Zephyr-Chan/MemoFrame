@@ -1,6 +1,7 @@
 package com.memoframe.app;
 
 import android.content.Context;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -17,13 +18,13 @@ import androidx.test.uiautomator.Until;
 import com.memoframe.app.data.Stores;
 import com.memoframe.app.media.PhotoAccess;
 import com.memoframe.app.ui.MediaActivity;
+import java.util.Set;
 import java.util.UUID;
-import java.util.List;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TrashUiTest {
-    @Test public void cancelsSystemTrashThenVerifiesConfirmedTrashForATestImage() throws Exception {
+    @Test public void onlySelectedTestPhotoIsTrashedAfterSystemConfirmation() throws Exception {
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
         var device = UiDevice.getInstance(instrumentation);
@@ -31,50 +32,89 @@ public class TrashUiTest {
         if (PhotoAccess.scope(context) != PhotoAccess.Scope.FULL) {
             instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), PhotoAccess.permissions()[0]);
         }
+
         var resolver = context.getContentResolver();
+        String name = "MemoFrame-trash-fixture-" + UUID.randomUUID() + ".png";
+        Uri target = insertImage(resolver, name);
+        Uri untouched = null;
+        long targetId = -1, untouchedId = -1;
+        try {
+            untouched = insertImage(resolver, "MemoFrame-untouched-fixture-" + UUID.randomUUID() + ".png");
+            stores.media.scan(new CancellationSignal(), count -> {});
+            targetId = stores.media.read("SELECT * FROM media_asset WHERE source_uri=?", target.toString()).get(0).id();
+            untouchedId = stores.media.read("SELECT * FROM media_asset WHERE source_uri=?", untouched.toString()).get(0).id();
+            stores.media.review(targetId, "trash");
+            stores.media.review(untouchedId, "trash");
+            var eligible = stores.media.eligibleTrash(Set.of(targetId));
+            assertEquals(1, eligible.size());
+            assertEquals(target.toString(), eligible.get(0).source());
+
+            context.startActivity(MediaActivity.open(context, "trash").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            selectTarget(device, context, name);
+            confirmButton(device, "button2").click();
+            assertNotNull(device.wait(Until.findObject(By.textContains("已取消系统回收")), 10000));
+            assertEquals(0, trashState(context, target));
+            assertEquals(0, trashState(context, untouched));
+            assertTrue(queued(stores, targetId));
+
+            selectTarget(device, context, name);
+            confirmButton(device, "button1").click();
+            assertNotNull(device.wait(Until.findObject(By.textContains("确认回收 1/1")), 10000));
+            assertEquals(1, trashState(context, target));
+            assertEquals(0, trashState(context, untouched));
+            assertFalse(queued(stores, targetId));
+            assertTrue(queued(stores, untouchedId));
+        } finally {
+            resolver.delete(target, null, null); // Disposable rows created by this test.
+            if (untouched != null) resolver.delete(untouched, null, null);
+            if (targetId > 0) stores.db.getWritableDatabase().delete("media_asset", "id=?", new String[]{Long.toString(targetId)});
+            if (untouchedId > 0) stores.db.getWritableDatabase().delete("media_asset", "id=?", new String[]{Long.toString(untouchedId)});
+        }
+    }
+
+    private static boolean queued(Stores stores, long photo) {
+        return stores.media.queued().stream().anyMatch(item -> item.id() == photo);
+    }
+
+    private static Uri insertImage(ContentResolver resolver, String name) throws Exception {
         var values = new ContentValues();
-        values.put(MediaStore.Images.Media.DISPLAY_NAME, "MemoFrame-trash-fixture-" + UUID.randomUUID() + ".png");
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
         values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MemoFrameTest");
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri fixture = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
         assertNotNull(fixture);
-        long asset = -1;
+        Bitmap bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
         try {
-            Bitmap bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
             bitmap.eraseColor(Color.rgb(58, 108, 141));
             try (var stream = resolver.openOutputStream(fixture)) {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream));
-            } finally { bitmap.recycle(); }
-            ContentValues publish = new ContentValues();
-            publish.put(MediaStore.Images.Media.IS_PENDING, 0);
-            resolver.update(fixture, publish, null, null);
-            stores.media.scan(new CancellationSignal(), count -> {});
-            asset = stores.media.read("SELECT * FROM media_asset WHERE source_uri=?", fixture.toString()).get(0).id();
-            stores.media.review(asset, "trash");
-            assertEquals(List.of(fixture.toString()), stores.media.eligibleTrash().stream().map(p -> p.source())
-                    .collect(java.util.stream.Collectors.toList()));
+            }
+            values.clear();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            resolver.update(fixture, values, null, null);
+            return fixture;
+        } catch (Exception | AssertionError failure) {
+            resolver.delete(fixture, null, null);
+            throw failure;
+        } finally { bitmap.recycle(); }
+    }
 
-            context.startActivity(MediaActivity.open(context, "trash").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            find(device, "申请移入系统回收站").click();
-            UiObject2 cancel = device.wait(Until.findObject(By.res("android", "button2")), 12000);
-            assertNotNull("System confirmation dialog did not show a negative action", cancel);
-            cancel.click();
-            assertNotNull(device.wait(Until.findObject(By.textContains("已取消系统回收")), 10000));
-            assertEquals(0, trashState(context, fixture));
-            assertEquals(1, stores.media.queued().stream().filter(p -> fixture.toString().equals(p.source())).count());
+    private static void selectTarget(UiDevice device, Context context, String name) {
+        find(device, "申请移入系统回收站").click();
+        var grid = device.wait(Until.findObject(By.res(context.getPackageName(), "photo_selection_grid")), 12000);
+        assertNotNull("Selection grid did not appear", grid);
+        var target = grid.findObject(By.text(name));
+        assertNotNull("The test photo was not visible", target);
+        target.click();
+        find(device, "继续").click();
+        assertTrue("Selection dialog did not close", device.wait(Until.gone(By.text("继续")), 5000));
+    }
 
-            find(device, "申请移入系统回收站").click();
-            UiObject2 accept = device.wait(Until.findObject(By.res("android", "button1")), 12000);
-            assertNotNull("System confirmation dialog did not show a positive action", accept);
-            accept.click();
-            assertNotNull(device.wait(Until.findObject(By.textContains("确认回收 1/1")), 10000));
-            assertEquals(1, trashState(context, fixture));
-            assertEquals(0, stores.media.queued().stream().filter(p -> fixture.toString().equals(p.source())).count());
-        } finally {
-            resolver.delete(fixture, null, null); // Created and owned by this test.
-            if (asset > 0) stores.db.getWritableDatabase().delete("media_asset", "id=?", new String[]{Long.toString(asset)});
-        }
+    private static UiObject2 confirmButton(UiDevice device, String id) {
+        var button = device.wait(Until.findObject(By.res("android", id)), 12000);
+        assertNotNull("System trash confirmation did not appear", button);
+        return button;
     }
 
     private static int trashState(Context context, Uri fixture) {

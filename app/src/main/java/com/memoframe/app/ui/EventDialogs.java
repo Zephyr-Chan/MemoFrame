@@ -7,7 +7,11 @@ import android.widget.EditText;
 import androidx.appcompat.app.AlertDialog;
 import com.memoframe.app.R;
 import com.memoframe.app.media.Photo;
-import java.util.ArrayList;
+import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -44,22 +48,31 @@ public final class EventDialogs {
                     .setPositiveButton("返回", null).show();
             return;
         }
-        String[] labels = photos.stream().map(photo -> (photo.favorite() ? "★ " : "") + photo.name() + " · " + photo.date())
-                .toArray(String[]::new);
-        boolean[] selected = new boolean[photos.size()];
-        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(title + "（最多 " + max + " 张）")
-                .setMultiChoiceItems(labels, selected, (d, which, checked) -> selected[which] = checked)
-                .setPositiveButton("继续", null).setNegativeButton("取消", null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            List<Photo> chosen = new ArrayList<>();
-            for (int i = 0; i < selected.length; i++) if (selected[i]) chosen.add(photos.get(i));
-            if (chosen.isEmpty() || chosen.size() > max) {
-                dialog.setTitle("请选择 1–" + max + " 张照片");
-                return;
+        View content = LayoutInflater.from(context).inflate(R.layout.dialog_photos, null);
+        TextView count = content.findViewById(R.id.photo_selection_count);
+        RecyclerView grid = content.findViewById(R.id.photo_selection_grid);
+        var metrics = context.getResources().getDisplayMetrics();
+        grid.getLayoutParams().height = Math.min(Math.round(330 * metrics.density), Math.round(metrics.heightPixels * .44f));
+        Set<Long> selected = new HashSet<>();
+        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(title).setView(content)
+                .setPositiveButton("继续", (d, which) -> next.accept(photos.stream()
+                        .filter(photo -> selected.contains(photo.id())).collect(Collectors.toList())))
+                .setNegativeButton("取消", null).create();
+        count.setText(context.getString(R.string.photo_selection_count, 0, max));
+        PhotoGrid adapter = new PhotoGrid(grid, 2, photo -> {
+            if (!selected.remove(photo.id())) {
+                if (selected.size() >= max) {
+                    count.setText(context.getString(R.string.photo_selection_limit, max));
+                    return;
+                }
+                selected.add(photo.id());
             }
-            dialog.dismiss();
-            next.accept(chosen);
-        }));
+            count.setText(context.getString(R.string.photo_selection_count, selected.size(), max));
+            ((PhotoGrid) grid.getAdapter()).updateSelection(photo);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!selected.isEmpty());
+        }, photo -> (photo.favorite() ? "★ " : "") + photo.name(), photo -> selected.contains(photo.id()));
+        adapter.replace(photos);
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false));
         dialog.show();
     }
 }

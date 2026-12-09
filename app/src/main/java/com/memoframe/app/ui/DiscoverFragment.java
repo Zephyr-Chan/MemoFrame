@@ -3,33 +3,74 @@ package com.memoframe.app.ui;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
-import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.fragment.app.Fragment;
+import com.bumptech.glide.Glide;
 import com.memoframe.app.MainActivity;
 import com.memoframe.app.R;
+import com.memoframe.app.data.Stores;
+import java.time.LocalDate;
 
 public final class DiscoverFragment extends Fragment {
-    public DiscoverFragment() { super(R.layout.fragment_page); }
+    private boolean loading;
+
+    public DiscoverFragment() { super(R.layout.fragment_discover); }
 
     @Override public void onViewCreated(View root, Bundle state) {
-        ((TextView) root.findViewById(R.id.title)).setText(R.string.discover_title);
-        TextView detail = root.findViewById(R.id.detail);
-        detail.setVisibility(View.VISIBLE);
-        detail.setText("回看一张照片，补写一段故事。");
-        Button primary = root.findViewById(R.id.primary);
-        primary.setVisibility(View.VISIBLE);
-        primary.setText("往年今日");
-        primary.setOnClickListener(v -> startActivity(RecallActivity.open(requireContext(), "today")));
-        FrameLayout body = root.findViewById(R.id.body);
-        Links links = new Links(requireContext());
-        links.add("随机回顾", "从可访问的影像中发现一段回忆", () -> startActivity(RecallActivity.open(requireContext(), "random")));
-        links.add("候选记忆", "", () -> startActivity(MemoryActivity.open(requireContext(), "candidate", -1)));
-        links.add("待清理照片", "", () -> startActivity(MediaActivity.open(requireContext(), "trash")));
-        links.add("打开影像库", "", () -> ((MainActivity) requireActivity()).open(1));
-        links.add("继续创作", "", () -> ((MainActivity) requireActivity()).open(3));
-        links.add("作品档案", "", () -> startActivity(ArchiveActivity.open(requireContext())));
-        links.add("设置与统计", "", () -> startActivity(SettingsActivity.open(requireContext())));
-        body.addView(links.view);
+        Glide.with(this).load("file:///android_asset/demo/coast.jpg").centerCrop()
+                .into((ImageView) root.findViewById(R.id.discover_hero));
+        LocalDate today = LocalDate.now();
+        ((TextView) root.findViewById(R.id.discover_date))
+                .setText(getString(R.string.discover_date, today.getMonthValue(), today.getDayOfMonth()));
+        root.findViewById(R.id.discover_settings).setOnClickListener(v -> startActivity(SettingsActivity.open(requireContext())));
+        root.findViewById(R.id.discover_today).setOnClickListener(v -> startActivity(RecallActivity.open(requireContext(), "today")));
+        root.findViewById(R.id.discover_random).setOnClickListener(v -> startActivity(RecallActivity.open(requireContext(), "random")));
+        root.findViewById(R.id.discover_candidates).setOnClickListener(v -> startActivity(MemoryActivity.open(requireContext(), "candidate", -1)));
+        root.findViewById(R.id.discover_trash).setOnClickListener(v -> startActivity(MediaActivity.open(requireContext(), "trash")));
+        root.findViewById(R.id.discover_archive).setOnClickListener(v -> startActivity(ArchiveActivity.open(requireContext())));
+        Button demo = root.findViewById(R.id.discover_demo);
+        demo.setOnClickListener(v -> openDemo(root, demo));
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        View root = requireView();
+        Stores stores = Stores.get(requireContext());
+        stores.io.execute(() -> {
+            boolean available = stores.demo.count() > 0;
+            root.post(() -> {
+                if (getView() == root && !loading) {
+                    ((Button) root.findViewById(R.id.discover_demo)).setText(available ? R.string.demo_open : R.string.demo_load);
+                }
+            });
+        });
+    }
+
+    private void openDemo(View root, Button button) {
+        loading = true;
+        button.setEnabled(false);
+        button.setText(R.string.demo_loading);
+        Stores stores = Stores.get(requireContext());
+        stores.io.execute(() -> {
+            try {
+                stores.demo.load(LocalDate.now());
+                root.post(() -> {
+                    if (getView() != root) return;
+                    loading = false;
+                    button.setEnabled(true);
+                    button.setText(R.string.demo_open);
+                    ((MainActivity) requireActivity()).openDemoLibrary();
+                });
+            } catch (Exception error) {
+                root.post(() -> {
+                    if (getView() != root) return;
+                    loading = false;
+                    button.setEnabled(true);
+                    button.setText(R.string.demo_load);
+                    android.widget.Toast.makeText(requireContext(), ToolActivity.errorMessage(error), android.widget.Toast.LENGTH_LONG).show();
+                });
+            }
+        });
     }
 }

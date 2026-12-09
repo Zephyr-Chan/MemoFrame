@@ -49,7 +49,7 @@ public class MediaLibraryTest {
             library.scan(new CancellationSignal(), count -> {});
             Photo photo = library.read("SELECT * FROM media_asset WHERE source_uri=?", fixture.toString()).get(0);
             var previous = library.review(photo.id(), "trash");
-            assertEquals(1, library.eligibleTrash().size());
+            assertEquals(1, library.eligibleTrash(java.util.Set.of(photo.id())).size());
             library.undo(previous);
             assertTrue(library.queued().isEmpty());
             library.favorite(photo.id(), true);

@@ -251,14 +251,17 @@ public final class MediaActivity extends ToolActivity {
                     }, ignored -> trash("标记已撤销"))).show(),
                     photo -> rows.reasons().getOrDefault(photo.id(), photo.name())).replace(rows.photos());
             content(list);
-            if (rows.photos().size() > rows.reasons().size()) action("申请移入系统回收站", this::requestTrash);
+            List<Photo> options = rows.photos().stream().filter(photo -> !rows.reasons().containsKey(photo.id()))
+                    .collect(Collectors.toList());
+            if (!options.isEmpty()) action("申请移入系统回收站", () ->
+                    EventDialogs.photos(this, "选择要回收的照片", options, Math.min(100, options.size()), this::requestTrash));
         });
     }
 
-    private void requestTrash() {
+    private void requestTrash(List<Photo> selected) {
         enableActions(false);
         run(() -> {
-            List<Photo> eligible = stores.media.eligibleTrash();
+            List<Photo> eligible = stores.media.eligibleTrash(selected.stream().map(Photo::id).collect(Collectors.toSet()));
             if (eligible.isEmpty()) throw new IllegalArgumentException("没有可验证的系统相册照片");
             List<Uri> uris = eligible.stream().map(photo -> Uri.parse(photo.source())).collect(Collectors.toList());
             return new TrashRequest(eligible.stream().mapToLong(Photo::id).toArray(),

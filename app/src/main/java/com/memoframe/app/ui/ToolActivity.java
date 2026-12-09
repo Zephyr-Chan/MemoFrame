@@ -42,7 +42,7 @@ public abstract class ToolActivity extends AppCompatActivity {
     }
 
     protected Button action(String label, Runnable click) {
-        Button button = new Button(this);
+        Button button = (Button) getLayoutInflater().inflate(R.layout.view_action, actions, false);
         button.setText(label);
         button.setOnClickListener(view -> click.run());
         actions.addView(button);

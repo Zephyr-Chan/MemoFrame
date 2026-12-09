@@ -1,0 +1,15 @@
+<resources>
+    <style name="ArchiveTab" parent="NavItem">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:layout_marginHorizontal">4dp</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <string name="archive_all">全部</string>
+    <string name="archive_drafts">草稿</string>
+    <string name="archive_published">已导出</string>
+    <string name="archive_empty">还没有草稿或导出的作品</string>
+    <string name="archive_no_drafts">还没有可以继续编辑的草稿</string>
+    <string name="archive_no_exports">故事导出后会出现在这里</string>
+    <string name="archive_counts">%1$d 份草稿 · %2$d 件作品</string>
+    <string name="archive_new_story">新建影像故事</string>
+</resources>
