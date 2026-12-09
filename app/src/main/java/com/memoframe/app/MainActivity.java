@@ -41,7 +41,7 @@ public final class MainActivity extends AppCompatActivity {
     public void open(int tab) {
         selected = tab;
         markSelected();
-        Fragment fragment = PageFragment.forTab(tab);
+        Fragment fragment = tab == 1 ? new com.memoframe.app.ui.LibraryFragment() : PageFragment.forTab(tab);
         getSupportFragmentManager().beginTransaction().replace(R.id.page, fragment).commit();
     }
 

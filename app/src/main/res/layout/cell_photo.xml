@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp"
+    android:orientation="vertical" android:background="?attr/selectableItemBackground" android:focusable="true">
+    <ImageView android:id="@+id/photo" android:layout_width="match_parent" android:layout_height="112dp"
+        android:background="@color/selected" android:scaleType="centerCrop" />
+    <TextView android:id="@+id/caption" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="2" android:ellipsize="end" android:paddingVertical="4dp" android:textColor="@color/ink" />
+</LinearLayout>
