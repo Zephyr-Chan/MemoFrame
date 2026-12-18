@@ -1,0 +1,33 @@
+拾忆 MemoFrame
+
+AndroidX AppCompat、Activity、RecyclerView、ViewPager2、CameraX、WorkManager
+Android Open Source Project。Apache License 2.0。
+本应用通过 Maven 依赖调用发布版，保留 LICENSE、NOTICE，未修改库源码。
+
+Glide 4.16.0
+Copyright 2014 Google, Inc. All rights reserved.
+上游许可证及第三方声明完整保存在 Glide-4.16.0-LICENSE.txt。
+
+去留 · 拾光 ShiGuang
+参考去留的公开产品介绍和本地拾光 README 中的照片回顾、日期浏览及整组复核流程。
+以 Java 和 XML 实现，未引入 iOS 源码或资源。
+
+Keepix / 看了么 2.3.5（Apache License 2.0）
+Copyright 2026 QuentinCrane
+https://github.com/QuentinCrane/Keepix
+参考本地扫描、相似照片建议、多图比较、滑动卡片及进度反馈。拾忆以 Java 和原生 XML 独立实现。
+
+Media Filter Mobile 0.5.5（MIT）
+Copyright (c) 2026 赵厚随 (yvgui2004)
+https://github.com/yvgui2004/media-filter-mobile
+参考组合筛选、智能相册、按日分组、查看器返回定位和长按多选。未打包上述两项的源码、图片、模型或二进制库。
+
+TraceCam
+参考公开 README 的构图叠加交互，仓库未见明确许可。叠加、拍摄和滑杆使用独立实现。
+
+PhotoEditor（MIT）与 uCrop（Apache-2.0）
+已核对上游许可。当前故事裁剪、旋转和导出共用本工程的 Canvas 渲染器及可重放参数。发布包无这两个库。
+
+Unsplash 演示照片
+field.jpg、night.jpg 与 ocean.jpg 是用于本地功能预览的三张扩展样片，按 Unsplash License 使用。原始照片 ID 与来源链接保存在 docs/DEMO_MEDIA.md。night.jpg 的原作者页面为 Benjamin Vörös：https://unsplash.com/photos/phIFdC6lA4E
+Unsplash License：https://unsplash.com/license

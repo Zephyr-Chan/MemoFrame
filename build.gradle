@@ -1,3 +1,50 @@
 plugins {
-    id 'com.android.application' version '9.3.3' apply false
+    id 'com.android.application'
+}
+
+def memoAssets = layout.buildDirectory.dir('generated/memoFrameAssets')
+tasks.register('stageMemoAssets', Sync) {
+    into(memoAssets)
+    from('src/main/assets') { exclude '**/*.sql' }
+    from(rootProject.file('docs/db')) { include '*.sql' }
+}
+
+android {
+    namespace 'com.memoframe.app'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId 'com.memoframe.app'
+        minSdk 30
+        targetSdk 36
+        versionCode 19
+        versionName '1.17.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main.assets.setSrcDirs([memoAssets])
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn('stageMemoAssets') }
+
+dependencies {
+    implementation 'androidx.camera:camera-camera2:1.5.3'
+    implementation 'androidx.camera:camera-lifecycle:1.5.3'
+    implementation 'androidx.camera:camera-view:1.5.3'
+    implementation 'androidx.work:work-runtime:2.10.1'
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.activity:activity:1.13.0'
+    implementation 'androidx.viewpager2:viewpager2:1.0.0'
+    implementation 'androidx.recyclerview:recyclerview:1.2.1'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
 }
