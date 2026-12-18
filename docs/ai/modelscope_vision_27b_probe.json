@@ -1,0 +1,12 @@
+{
+  "base_url": "https://api-inference.modelscope.cn/v1",
+  "tested_at_utc": "2026-12-18T14:00:05Z",
+  "model": "Qwen/Qwen3.5-27B",
+  "image_name": "coast.jpg",
+  "duration_seconds": 7.18,
+  "success": false,
+  "error": {
+    "http_status": 400,
+    "error_excerpt": "{\"error\":{\"message\":\"Model id : Qwen/Qwen3.5-27B , has no provider supported\",\"request_id\":\"3946d52a-ab07-429e-86ad-7b77d62b419f\"}}"
+  }
+}

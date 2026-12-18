@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MemoFrame image analysis response proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "model_id", "images"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "model_id": {"type": "string", "minLength": 1},
+    "images": {
+      "type": "array", "maxItems": 9,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["asset_id", "caption", "suggestions", "cover_style"],
+        "properties": {
+          "asset_id": {"type": "integer", "minimum": 1},
+          "caption": {"type": "string", "maxLength": 300},
+          "title_candidates": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 40}},
+          "aesthetic_score": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+          "cover_style": {"enum": ["EDITORIAL", "OVERLAY", "PLATE", null]},
+          "suggestions": {
+            "type": "array", "maxItems": 5,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["observation", "action", "confidence"],
+              "properties": {
+                "observation": {"type": "string", "maxLength": 200},
+                "action": {"type": "string", "maxLength": 200},
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "evidence_box": {
+                  "description": "Normalized x, y, width, height; consumer must also validate box bounds and grounding.",
+                  "type": "array", "minItems": 4, "maxItems": 4,
+                  "items": {"type": "number", "minimum": 0, "maximum": 1}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
