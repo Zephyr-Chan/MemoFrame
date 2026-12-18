@@ -1,0 +1,65 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="@color/paper">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="14dp" android:paddingVertical="14dp" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/back" style="@style/SheetIcon" app:tint="@color/ink"
+                android:src="@drawable/ic_back" android:contentDescription="@string/back" />
+            <TextView style="@style/LargeLabel" android:layout_width="0dp" android:layout_weight="1"
+                android:gravity="center" android:text="@string/calendar_title" />
+            <Button android:id="@+id/month_now" style="@style/LibraryButton" android:text="@string/month_today" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="@drawable/glass" android:paddingHorizontal="14dp" android:paddingVertical="10dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center">
+                <TextView android:id="@+id/timeline_year_label" style="@style/HintLabel" android:text="YEAR" android:textSize="10sp" android:letterSpacing="0.12" />
+                <TextView android:id="@+id/timeline_year" style="@style/LargeLabel" android:textSize="18sp" />
+            </LinearLayout>
+            <View android:layout_width="1dp" android:layout_height="31dp" android:background="@color/line" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center">
+                <TextView android:id="@+id/timeline_month_label" style="@style/HintLabel" android:text="MONTH" android:textSize="10sp" android:letterSpacing="0.12" />
+                <TextView android:id="@+id/month_title" style="@style/LargeLabel" android:textSize="18sp"
+                    android:background="?attr/selectableItemBackgroundBorderless" android:focusable="true" />
+            </LinearLayout>
+            <View android:layout_width="1dp" android:layout_height="31dp" android:background="@color/line" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center">
+                <TextView android:id="@+id/timeline_day_label" style="@style/HintLabel" android:text="DAY" android:textSize="10sp" android:letterSpacing="0.12" />
+                <TextView android:id="@+id/timeline_day" style="@style/LargeLabel" android:textSize="18sp" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/date_nav" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
+            android:layout_marginTop="16dp">
+            <ImageButton android:id="@+id/date_back" style="@style/SheetIcon" android:rotation="180"
+                app:tint="@color/ink" android:src="@drawable/ic_next" android:contentDescription="前一天" />
+            <TextView android:id="@+id/selected_date" style="@style/LargeLabel" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textSize="21sp"
+                android:accessibilityLiveRegion="polite" />
+            <ImageButton android:id="@+id/date_next" style="@style/SheetIcon" app:tint="@color/ink"
+                android:src="@drawable/ic_next" android:contentDescription="后一天" />
+        </LinearLayout>
+        <TextView android:id="@+id/month_summary" style="@style/HintLabel" android:layout_marginStart="6dp"
+            android:layout_marginTop="7dp" android:gravity="center" android:layout_width="match_parent"
+            android:accessibilityLiveRegion="polite" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:orientation="horizontal" android:layout_marginTop="9dp" android:layout_marginBottom="2dp">
+            <Button android:id="@+id/mode_month" style="@style/LibraryFilter" android:text="月份" />
+            <Button android:id="@+id/mode_year" style="@style/LibraryFilter" android:text="年份" android:layout_marginStart="8dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/week" android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal"
+            android:layout_marginTop="17dp" android:gravity="center_vertical" />
+        <LinearLayout android:id="@+id/month_days" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <GridLayout android:id="@+id/year_months" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:columnCount="3" android:alignmentMode="alignMargins" android:useDefaultMargins="false"
+            android:visibility="gone" />
+        <TextView android:id="@+id/month_tip" style="@style/HintLabel" android:layout_gravity="center_horizontal"
+            android:layout_marginVertical="16dp" android:text="@string/month_hint" />
+        <Button android:id="@+id/month_jump" style="@style/LibraryButton" android:layout_gravity="center_horizontal"
+            android:text="@string/month_select" />
+    </LinearLayout>
+</ScrollView>

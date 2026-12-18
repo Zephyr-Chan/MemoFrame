@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:paddingHorizontal="13dp">
+    <TextView android:id="@+id/photo_selection_count" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/muted" android:paddingHorizontal="5dp" android:paddingVertical="8dp"
+        android:accessibilityLiveRegion="polite" />
+    <Spinner android:id="@+id/photo_selection_album" android:layout_width="match_parent"
+        android:layout_height="48dp" android:contentDescription="选择相簿来源" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/photo_selection_grid" android:layout_width="match_parent"
+        android:layout_height="320dp" android:clipToPadding="false" android:paddingBottom="4dp" />
+</LinearLayout>

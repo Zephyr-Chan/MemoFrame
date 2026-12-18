@@ -1,0 +1,32 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="14dp"
+    android:background="@color/timeline_paper">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal" android:layout_marginHorizontal="2dp">
+        <TextView android:id="@+id/title" style="@style/PageHeading" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:textSize="23sp" android:maxLines="1" android:ellipsize="end" />
+        <Button android:id="@+id/secondary" style="@style/LibraryButton" />
+        <Button android:id="@+id/primary" style="@style/ActionPrimary" android:layout_width="wrap_content"
+            android:layout_marginStart="6dp" android:paddingHorizontal="10dp" />
+    </LinearLayout>
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="7dp" android:scrollbars="none">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:id="@+id/memory_candidates" style="@style/GalleryFilter" android:text="候选记忆" />
+            <Button android:id="@+id/memory_projects" style="@style/GalleryFilter" android:layout_marginStart="5dp"
+                android:text="精选项目" />
+            <Button android:id="@+id/memory_trips" style="@style/GalleryFilter" android:layout_marginStart="5dp"
+                android:text="行程地图" />
+        </LinearLayout>
+    </HorizontalScrollView>
+    <SearchView android:id="@+id/memory_search" android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_marginTop="8dp" android:background="@drawable/search_field" android:elevation="2dp" android:iconifiedByDefault="false"
+        android:imeOptions="actionSearch" android:queryBackground="@null" android:queryHint="@string/memory_search"
+        android:saveEnabled="false" />
+    <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="14dp" android:layout_marginHorizontal="5dp" android:textColor="@color/muted"
+        android:textSize="13sp" android:accessibilityLiveRegion="polite" />
+    <FrameLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_marginTop="12dp" android:layout_weight="1" />
+</LinearLayout>

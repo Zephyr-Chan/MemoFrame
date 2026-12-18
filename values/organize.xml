@@ -1,0 +1,56 @@
+<resources>
+    <string name="video">视频</string>
+    <string name="calendar_title">时间线 Timeline</string>
+    <string name="stats_title">整理统计</string>
+    <string name="tip_remove">左右翻页 · 上滑移出本组 · 双击珍藏</string>
+    <string name="queued_undo">已加入待清理　↶ 撤销</string>
+    <string name="removed_undo">仅移出本次浏览　↶ 撤销</string>
+    <string name="gallery_swipe">双击放大　·　上滑删除</string>
+    <string name="gallery_private">双击放大　·　上滑移出本次浏览</string>
+    <string name="viewer_empty">本次浏览已结束</string>
+    <string name="month_before">上个月</string>
+    <string name="month_after">下个月</string>
+    <string name="month_today">本月</string>
+    <string name="month_label">%1$d 年 %2$d 月</string>
+    <string name="month_overview">%1$d 张照片　·　%2$d 天有记录</string>
+    <string name="month_hint">点击有照片的日期，查看那一天</string>
+    <string name="month_pick">选择有照片的日期筛选图库</string>
+    <string name="month_none">这个月还没有照片</string>
+    <string name="stats_hint">按本机索引统计，含 %1$d 个演示素材</string>
+    <string name="stats_clean">待清理</string>
+    <string name="stats_done">已移入系统回收站</string>
+    <string name="stats_view">已浏览</string>
+    <string name="stats_sizes">%1$d 项  ·  %2$s</string>
+    <string name="stats_photo_sum">照片　%1$d 张</string>
+    <string name="stats_video_sum">视频　%1$d 个</string>
+    <string name="stats_favorites">珍藏 %1$d</string>
+    <string name="stats_seen">已浏览 %1$d　·　未浏览 %2$d</string>
+    <string name="stats_pending">%1$d 项待清理　·　%2$s</string>
+    <string name="stats_detail">已回收 %1$d 项　·　%2$s</string>
+    <string name="stats_note">回收量按已核验的文件大小计算。系统回收站仍可能占用存储空间。</string>
+    <string name="stats_queue">查看待清理</string>
+    <string name="month_qty">%1$d 张</string>
+    <string name="month_select">有照片的月份</string>
+    <style name="HomeLink" parent="GlassText">
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">#EAFFFFFF</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:paddingHorizontal">13dp</item>
+    </style>
+    <style name="SheetIcon" parent="GlassIcon">
+        <item name="android:background">@drawable/action_soft</item>
+        <item name="android:tint">@color/ink</item>
+    </style>
+    <style name="HintLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+    <style name="LargeLabel" parent="HintLabel">
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+</resources>

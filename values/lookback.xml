@@ -1,0 +1,79 @@
+<resources>
+    <color name="night_base">#101722</color>
+    <string name="choose_category">选择回顾范围</string>
+    <string name="settings_label">回顾设置与统计</string>
+    <string name="begin_review">开始回顾</string>
+    <string name="review_change">换一组</string>
+    <string name="review_deck_info">本组 %1$d 张</string>
+    <string name="review_group_count">每组 %1$d 张</string>
+    <string name="review_demo">用 6 张样片体验</string>
+    <string name="review_select">选择照片</string>
+    <string name="review_empty_range">这个分类还没有照片</string>
+    <string name="review_no_photos">从相册中选几张照片，开始第一次回顾</string>
+    <string name="review_open_all">浏览全部照片</string>
+    <string name="review_touch">轻触照片开始回顾</string>
+    <string name="review_disabled">回顾已关闭</string>
+    <string name="review_configure">打开设置</string>
+    <string name="review_wait">正在选片…</string>
+    <string name="review_tip">左右翻页 · 上滑删除 · 双击珍藏</string>
+    <string name="review_day">回到那天</string>
+    <string name="review_info">照片信息</string>
+    <string name="review_sheet_toggle">轻触展开，或上下拖动查看照片信息</string>
+    <string name="review_share">分享照片</string>
+    <string name="review_removal">移出本组</string>
+    <string name="review_fav">珍藏</string>
+    <string name="review_done_title">这一组看完了</string>
+    <string name="review_back">回到首页</string>
+    <string name="review_next">下一组</string>
+    <string name="review_pending">查看待清理</string>
+    <string name="review_anchor">回到起点</string>
+    <string name="review_zoom">切换行数</string>
+    <string name="review_counter">%1$d / %2$d</string>
+    <string name="review_marked">%1$d 张待复核</string>
+    <string name="review_hint_day">捏合或点日期，回到那天</string>
+    <string name="review_page_next">下一张</string>
+    <style name="GlassIcon">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">@drawable/glass</item>
+        <item name="android:tint">#FFFFFF</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:padding">10dp</item>
+    </style>
+    <style name="GlassText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:background">@drawable/glass</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="StartButton" parent="GlassText">
+        <item name="android:background">@drawable/white_pill</item>
+        <item name="android:textColor">#151E2B</item>
+        <item name="android:drawableTint">#151E2B</item>
+        <item name="android:minHeight">58dp</item>
+        <item name="android:minWidth">204dp</item>
+        <item name="android:paddingHorizontal">36dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="FanPhoto">
+        <item name="android:alpha">0</item>
+        <item name="android:layout_width">176dp</item>
+        <item name="android:layout_height">228dp</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:background">@drawable/photo_mount</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:foreground">@drawable/fan_rim</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:elevation">6dp</item>
+    </style>
+</resources>

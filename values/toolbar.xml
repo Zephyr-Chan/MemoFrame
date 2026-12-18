@@ -1,0 +1,10 @@
+<resources>
+    <style name="ToolbarAction" parent="ActionSoft">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+    <string name="back">返回</string>
+    <string name="scan">扫描相册</string>
+    <string name="import_photos">选择照片</string>
+    <string name="organize">整理工具</string>
+</resources>

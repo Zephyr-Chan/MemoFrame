@@ -1,0 +1,5 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="9dp" android:paddingVertical="12dp">
+    <com.memoframe.app.ui.ReviewPhoto android:id="@+id/photo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:contentDescription="@null" android:layout_gravity="center" android:adjustViewBounds="true" android:scaleType="fitCenter" android:background="@drawable/matte"/>
+</FrameLayout>

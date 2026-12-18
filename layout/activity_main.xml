@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+    <FrameLayout android:id="@+id/page" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" />
+    <LinearLayout android:id="@+id/nav_shell" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp" android:layout_marginTop="6dp" android:layout_marginBottom="9dp"
+        android:background="@drawable/nav_shell" android:orientation="horizontal" android:padding="5dp">
+        <TextView android:id="@+id/nav_discover" style="@style/NavItem" android:drawableTop="@drawable/ic_discover" android:text="@string/discover" />
+        <TextView android:id="@+id/nav_community" style="@style/NavItem" android:drawableTop="@drawable/ic_community" android:text="@string/community" />
+        <TextView android:id="@+id/nav_library" style="@style/NavItem" android:drawableTop="@drawable/ic_library" android:text="@string/library" />
+        <TextView android:id="@+id/nav_memory" style="@style/NavItem" android:drawableTop="@drawable/ic_memory" android:text="@string/memory" />
+        <TextView android:id="@+id/nav_create" style="@style/NavItem" android:drawableTop="@drawable/ic_create" android:text="@string/create" />
+    </LinearLayout>
+</LinearLayout>

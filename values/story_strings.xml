@@ -1,0 +1,13 @@
+<resources>
+    <string name="story_preview">故事版式预览</string>
+    <string name="story_needs">照片不足，请先在影像库导入照片。当前模板为 %1$s</string>
+    <string name="story_saved">%1$s · %2$d 张 · 已保存草稿</string>
+    <style name="TemplateSlot">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_margin">1dp</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+</resources>

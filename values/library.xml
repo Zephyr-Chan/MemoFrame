@@ -1,0 +1,41 @@
+<resources>
+    <string name="library_search">搜索地点、日期、关键词</string>
+    <string name="smart_albums">智能相册</string>
+    <string name="selection_number">%1$d</string>
+    <string name="scan_progress">已扫描 %1$d 张</string>
+    <string name="attach_new">已选 %1$d 张 · 请先新建事件</string>
+    <string name="attach_existing">已选 %1$d 张 · 选择已有事件，或新建一段记忆</string>
+    <string name="library_all">全部</string>
+    <string name="library_favorites">珍藏</string>
+    <string name="library_pending">待整理</string>
+    <string name="library_date">日期</string>
+    <string name="library_demo_filter">演示</string>
+    <string name="selection_cancel">取消</string>
+    <string name="selection_count">已选 %1$d 张</string>
+    <string name="selection_attach">归入记忆</string>
+    <string name="selection_story">创作故事</string>
+    <string name="selection_unstar">取消珍藏</string>
+    <string name="selection_hint">%1$s　·　长按多选</string>
+    <string name="selection_too_many">故事最多用 6 张照片，请减少选择或先归入记忆。</string>
+    <string name="library_day">%1$d 年 %2$d 月 %3$d 日</string>
+    <string name="library_favorite_badge">★</string>
+    <style name="LibraryFilter" parent="ActionSoft">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">54dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:background">@drawable/nav_item</item>
+        <item name="android:textColor">@color/nav_ink</item>
+    </style>
+    <style name="GalleryFilter" parent="LibraryFilter">
+        <item name="android:minHeight">38dp</item>
+        <item name="android:paddingVertical">5dp</item>
+        <item name="android:paddingHorizontal">13dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
+    </style>
+    <style name="LibraryButton" parent="ActionSoft">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:minWidth">48dp</item>
+    </style>
+</resources>

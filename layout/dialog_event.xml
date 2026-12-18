@@ -1,0 +1,13 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="24dp">
+        <EditText android:id="@+id/event_name" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:importantForAutofill="no" android:inputType="textCapSentences" android:maxLines="1" android:hint="@string/event_name" />
+        <EditText android:id="@+id/event_story" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:importantForAutofill="no" android:inputType="textMultiLine|textCapSentences" android:maxLength="1000" android:minLines="2"
+            android:hint="@string/event_story" />
+        <EditText android:id="@+id/event_tags" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:importantForAutofill="no" android:inputType="text" android:maxLines="1" android:maxLength="160" android:hint="@string/event_tags" />
+    </LinearLayout>
+</ScrollView>

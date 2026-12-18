@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">MemoFrame</string>
+    <string name="discover">回顾</string>
+    <string name="library">图库</string>
+    <string name="memory">记忆</string>
+    <string name="create">创作</string>
+    <string name="open_library">打开图库</string>
+    <string name="library_title">图库</string>
+    <string name="memory_title">记忆</string>
+    <string name="create_title">影像创作</string>
+    <string name="profile_title">个人中心</string>
+    <string name="access_full">可访问整个照片库</string>
+    <string name="access_partial">仅可访问已选择的照片</string>
+    <string name="access_none">尚未授权扫描照片库</string>
+    <string name="db_error">无法打开本地数据</string>
+</resources>

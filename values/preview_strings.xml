@@ -1,0 +1,18 @@
+<resources>
+    <string name="recall_today">往年今日</string>
+    <string name="recall_today_detail">回看往年这一天拍下的照片</string>
+    <string name="recall_random">随机回顾</string>
+    <string name="memory_candidates">候选记忆</string>
+    <string name="cleanup_title">待清理</string>
+    <string name="archive_title">作品档案</string>
+    <string name="demo_title">演示相册</string>
+    <string name="demo_detail">6 张示例照片，可试用相似分组、记忆事件和故事创作。</string>
+    <string name="demo_load">加载演示照片</string>
+    <string name="demo_open">查看演示相册</string>
+    <string name="demo_loading">正在加载演示照片…</string>
+    <string name="library_empty">影像库还是空的</string>
+    <string name="filter_empty">没有符合条件的照片</string>
+    <string name="filter_clear">清除筛选</string>
+    <string name="filter_clear_note">回到全部照片，或选一个新的日期。</string>
+    <string name="demo_scope">演示相册 · %1$d 张 · 仅保存在拾忆内</string>
+</resources>

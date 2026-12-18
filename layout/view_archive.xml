@@ -1,0 +1,34 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingHorizontal="4dp" android:paddingBottom="9dp">
+        <TextView android:id="@+id/archive_all" style="@style/ArchiveTab" android:text="@string/archive_all" />
+        <TextView android:id="@+id/archive_drafts" style="@style/ArchiveTab" android:text="@string/archive_drafts" />
+        <TextView android:id="@+id/archive_published" style="@style/ArchiveTab" android:text="@string/archive_published" />
+    </LinearLayout>
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:scrollbars="none" android:overScrollMode="never">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="4dp"
+            android:paddingVertical="3dp" android:background="@drawable/glass">
+            <TextView android:id="@+id/archive_mode_collection" style="@style/ArchiveTab" android:text="合集" />
+            <TextView android:id="@+id/archive_mode_tile" style="@style/ArchiveTab" android:text="平铺" />
+            <TextView android:id="@+id/archive_mode_masonry" style="@style/ArchiveTab" android:text="瀑布流" />
+        </LinearLayout>
+    </HorizontalScrollView>
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:scrollbars="none" android:overScrollMode="never">
+        <LinearLayout android:id="@+id/archive_categories" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:orientation="horizontal"
+            android:paddingHorizontal="4dp" android:paddingBottom="12dp" />
+    </HorizontalScrollView>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/archive_grid" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:paddingBottom="10dp" android:clipToPadding="false" />
+        <TextView android:id="@+id/archive_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:layout_margin="13dp" android:padding="21dp" android:gravity="center"
+            android:background="@drawable/shape_demo" android:textSize="16sp" android:textColor="@color/muted"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

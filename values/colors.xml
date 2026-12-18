@@ -1,0 +1,16 @@
+<resources>
+    <color name="timeline_paper">#F6F7FA</color>
+    <color name="timeline_ink">#20232B</color>
+    <color name="timeline_muted">#717782</color>
+    <color name="timeline_line">#DDE2E8</color>
+    <color name="timeline_accent">#7351DC</color>
+    <color name="paper">#F4F3F8</color>
+    <color name="ink">#242330</color>
+    <color name="muted">#696778</color>
+    <color name="accent">#6945D5</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="line">#E5E2ED</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_variant">#EDEAF5</color>
+    <color name="selected">#E9E1FF</color>
+</resources>

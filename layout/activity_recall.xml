@@ -1,0 +1,81 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/night_base">
+    <LinearLayout android:id="@+id/reader_top" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="18dp" android:paddingTop="10dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageButton android:id="@+id/back" style="@style/GlassIcon" android:src="@drawable/ic_back" android:contentDescription="@string/back" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_horizontal" android:paddingHorizontal="28dp">
+            <TextView android:id="@+id/reader_index" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="14sp" android:fontFamily="sans-serif-medium" android:textColor="#FFFFFF" />
+            <ProgressBar android:id="@+id/reader_progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="6dp"
+                android:progressBackgroundTint="#40FFFFFF" android:progressTint="#FFFFFF" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/reader_share" style="@style/GlassIcon" android:src="@drawable/ic_share"
+            android:contentDescription="@string/review_share" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.viewpager2.widget.ViewPager2 android:id="@+id/pager" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:saveEnabled="false" />
+        <ImageView android:id="@+id/burst" android:layout_width="92dp" android:layout_height="92dp"
+            android:layout_gravity="center" android:src="@drawable/ic_hearted" android:importantForAccessibility="no"
+            android:elevation="10dp" android:alpha="0" app:tint="#FFFFFF" />
+        <LinearLayout android:id="@+id/end_panel" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="28dp" android:orientation="vertical" android:visibility="gone">
+            <ImageView android:layout_width="54dp" android:layout_height="54dp" android:src="@drawable/ic_check"
+                android:importantForAccessibility="no" app:tint="#FFFFFF"/>
+            <TextView android:id="@+id/end_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" android:fontFamily="sans-serif-medium" android:textSize="26sp"
+                android:layout_marginVertical="16dp" android:text="@string/review_done_title"/>
+            <TextView android:id="@+id/end_action" style="@style/StartButton" android:layout_marginTop="18dp"
+                android:text="@string/review_next"/>
+            <TextView android:id="@+id/end_home" style="@style/GlassText" android:layout_marginTop="16dp"
+                android:text="@string/review_back"/>
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:id="@+id/reader_bottom" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal" android:paddingHorizontal="15dp" android:paddingBottom="14dp">
+        <TextView android:id="@+id/reader_hint" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="13sp" android:textColor="#D9FFFFFF" android:layout_marginBottom="10dp" android:gravity="center"
+            android:accessibilityLiveRegion="polite" android:text="@string/review_tip"/>
+        <LinearLayout android:id="@+id/reader_meta_panel" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="13dp" android:paddingTop="8dp" android:paddingBottom="10dp"
+            android:background="@drawable/review_meta">
+            <View android:id="@+id/reader_sheet_handle" android:layout_width="34dp" android:layout_height="4dp"
+                android:layout_gravity="center_horizontal" android:layout_marginBottom="7dp" android:background="@drawable/review_handle"
+                android:contentDescription="@string/review_sheet_toggle" android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/reader_date" style="@style/GlassText" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="0dp" android:gravity="start|center_vertical"
+                android:paddingHorizontal="0dp" android:background="@android:color/transparent"
+                android:textSize="15sp" android:drawableEnd="@drawable/ic_info"
+                android:contentDescription="@string/review_info" android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/reader_relative" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="1dp" android:textSize="12sp" android:textColor="#D9FFFFFF" />
+            <TextView android:id="@+id/reader_place" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="3dp" android:textSize="12sp" android:textColor="#E6FFFFFF"
+                android:drawableStart="@drawable/ic_location" android:drawablePadding="5dp" android:visibility="gone" />
+            <TextView android:id="@+id/reader_extra" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="7dp" android:textSize="11sp" android:textColor="#C8FFFFFF"
+                android:visibility="gone" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+            <ImageButton android:id="@+id/reader_heart" style="@style/GlassIcon" android:src="@drawable/ic_heart"
+                android:contentDescription="@string/review_fav" />
+            <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/reader_trash" style="@style/GlassIcon" android:src="@drawable/ic_trash"
+                android:contentDescription="@string/review_removal" />
+            <ImageButton android:id="@+id/reader_undo" style="@style/GlassIcon" android:layout_marginStart="8dp"
+                android:src="@drawable/ic_undo" android:contentDescription="@string/review_undo"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+            android:layout_marginTop="12dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/reader_day" style="@style/GlassText" android:text="@string/review_day"
+                android:background="?attr/selectableItemBackgroundBorderless" android:drawableStart="@drawable/ic_sheets"/>
+            <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" />
+            <TextView android:id="@+id/reader_next" style="@style/GlassText" android:text="@string/review_page_next"
+                android:background="?attr/selectableItemBackgroundBorderless" android:drawableEnd="@drawable/ic_next"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

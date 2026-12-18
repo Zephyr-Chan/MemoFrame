@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@color/timeline_paper" android:paddingHorizontal="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="一些值得分享的瞬间" android:textSize="21sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/timeline_ink" android:fontFamily="sans-serif-medium" />
+        <ImageButton android:id="@+id/community_profile" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_profile" android:tint="@color/timeline_ink" android:background="@drawable/search_field" android:contentDescription="账户资料" />
+        <ImageButton android:id="@+id/community_compose" android:layout_width="44dp" android:layout_height="44dp"
+            android:layout_marginStart="8dp" android:src="@drawable/ic_add" android:tint="@color/timeline_ink"
+            android:background="@drawable/search_field" android:contentDescription="写一条动态" />
+    </LinearLayout>
+    <TextView android:id="@+id/community_examples" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical"
+        android:clickable="true" android:focusable="true" android:text="MEMOFRAME JOURNAL · 本机动态 · 示例管理 ▾"
+        android:textSize="10sp" android:letterSpacing="0.1" android:textColor="@color/timeline_muted" android:paddingBottom="12dp" />
+    <RadioGroup android:id="@+id/community_tabs" android:layout_width="match_parent" android:layout_height="42dp" android:orientation="horizontal">
+        <RadioButton android:id="@+id/community_all" style="@style/CommunityTab" android:text="All" android:checked="true" />
+        <RadioButton android:id="@+id/community_friend" style="@style/CommunityTab" android:text="Friend" />
+        <RadioButton android:id="@+id/community_mine" style="@style/CommunityTab" android:text="Mine" />
+    </RadioGroup>
+    <TextView android:id="@+id/community_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/timeline_muted" android:textSize="12sp" android:paddingVertical="10dp" android:accessibilityLiveRegion="polite" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/community_feed" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:paddingBottom="16dp" />
+    <TextView android:id="@+id/community_more" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center"
+        android:text="加载更多" android:textColor="@color/timeline_ink" android:visibility="gone" android:clickable="true" android:focusable="true" />
+</LinearLayout>

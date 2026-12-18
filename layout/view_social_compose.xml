@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:orientation="vertical" android:padding="8dp">
+    <EditText android:id="@+id/social_body" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="148dp" android:gravity="top" android:hint="今天有什么想留下的？" android:inputType="textMultiLine|textCapSentences"
+        android:maxLength="2000" android:textSize="18sp" android:background="@null" android:paddingVertical="12dp" />
+    <TextView android:id="@+id/social_pick" android:layout_width="match_parent" android:layout_height="48dp"
+        android:gravity="center_vertical" android:text="＋ 选择照片 · 最多 9 张" android:textColor="@color/accent"
+        android:clickable="true" android:focusable="true" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/social_preview" android:layout_width="match_parent"
+        android:layout_height="220dp" android:visibility="gone" android:nestedScrollingEnabled="false" />
+    <EditText android:id="@+id/social_place" android:layout_width="match_parent" android:layout_height="52dp"
+        android:hint="地点（可选，不会自动公开 GPS）" android:inputType="textCapWords" android:maxLength="80" android:singleLine="true" android:textSize="14sp" />
+    <TextView android:id="@+id/social_visibility" android:layout_width="match_parent" android:layout_height="52dp"
+        android:gravity="center_vertical" android:text="可见范围：公开" android:textColor="@color/ink"
+        android:clickable="true" android:focusable="true" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="当前保存为本机动态。公开／好友范围会随动态保存，在线分享接入后再使用。"
+        android:textSize="12sp" android:textColor="@color/muted" android:paddingVertical="12dp" />
+</LinearLayout>

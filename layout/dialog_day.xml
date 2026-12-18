@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/night_base" android:gravity="center_horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="16dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageButton android:id="@+id/day_close" style="@style/GlassIcon" android:src="@drawable/ic_back" android:contentDescription="@string/back"/>
+        <TextView android:id="@+id/day_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="center" android:textColor="#FFFFFF" android:textSize="19sp" android:fontFamily="sans-serif-medium"/>
+        <ImageButton android:id="@+id/day_zoom" style="@style/GlassIcon" android:src="@drawable/ic_library" android:contentDescription="@string/review_zoom"/>
+    </LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/day_grid" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:overScrollMode="never"/>
+    <SeekBar android:id="@+id/day_seek" android:layout_width="match_parent" android:layout_height="52dp"
+        android:contentDescription="@string/review_day" android:layout_marginHorizontal="16dp"
+        android:thumbTint="#FFFFFF" android:progressTint="#FFFFFF" android:progressBackgroundTint="#44FFFFFF" />
+    <TextView android:id="@+id/day_anchor" style="@style/GlassText" android:layout_marginTop="8dp"
+        android:layout_marginBottom="26dp" android:text="@string/review_anchor" />
+</LinearLayout>
