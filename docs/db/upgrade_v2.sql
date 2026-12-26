@@ -1,1 +1,0 @@
-ALTER TABLE media_asset ADD COLUMN last_viewed_at INTEGER NOT NULL DEFAULT 0;
