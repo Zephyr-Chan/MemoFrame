@@ -1,0 +1,12 @@
+{
+  "base_url": "https://api-inference.modelscope.cn/v1",
+  "tested_at_utc": "2026-12-18T14:00:34Z",
+  "model": "OpenGVLab/InternVL3_5-241B-A28B",
+  "image_name": "coast.jpg",
+  "duration_seconds": 5.72,
+  "success": false,
+  "error": {
+    "http_status": 401,
+    "error_excerpt": "{\"traceId\":\"068eb856d0c9\",\"msgCode\":\"A0211\",\"msg\":\"user token expired\",\"data\":null,\"success\":false,\"total\":0}"
+  }
+}

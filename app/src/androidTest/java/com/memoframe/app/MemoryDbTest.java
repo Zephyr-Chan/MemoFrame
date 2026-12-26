@@ -34,9 +34,16 @@ public class MemoryDbTest {
                     assertTrue(check.moveToFirst());
                     assertEquals("ok", check.getString(0));
                 }
-                try (Cursor tables = db.rawQuery("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT IN ('sqlite_sequence','android_metadata')", null)) {
-                    assertTrue(tables.moveToFirst());
-                    assertEquals(10, tables.getInt(0));
+                assertEquals(14, db.getVersion());
+                try (Cursor tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'"
+                        + " AND name NOT IN ('sqlite_sequence','android_metadata')", null)) {
+                    var names = new java.util.HashSet<String>();
+                    while (tables.moveToNext()) names.add(tables.getString(0));
+                    assertEquals(39, names.size());
+                    assertTrue(names.containsAll(java.util.List.of("media_asset", "event_asset", "video_asset",
+                            "memory_collection", "social_post", "review_activity", "ai_photo_analysis",
+                            "photo_gps_scan", "trip_stop", "trip_photo")));
+                    assertFalse(names.contains("trip_photo_v13"));
                 }
             }
             try (com.memoframe.app.data.MemoryDb helper = new com.memoframe.app.data.MemoryDb(context, name)) {

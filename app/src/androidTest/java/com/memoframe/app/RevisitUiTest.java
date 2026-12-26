@@ -49,14 +49,20 @@ public class RevisitUiTest {
             event = stores.memories.create(marker, "", "", List.of(stores.media.photo(asset)));
             Intent launch = RevisitActivity.open(context, "camera", event, asset).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(launch);
+            openMenu(device);
             UiObject2 shutter = find(device, "拍摄", 20000);
             evidence(device, context, "camera");
             shutter.click();
             find(device, "今昔对比", 25000);
+            device.waitForIdle();
+            openMenu(device);
+            find(device, "今昔对比分割线", 10000).click();
             UiObject2 slider = device.wait(Until.findObject(By.desc("今昔对比分割线")), 10000);
             assertNotNull("Comparison slider did not appear", slider);
             slider.click();
             evidence(device, context, "comparison");
+            find(device, "完成", 5000).click();
+            openMenu(device);
             find(device, "保存回访并加入事件", 10000).click();
             long limit = android.os.SystemClock.elapsedRealtime() + 10000L;
             while (stores.revisits.forEvent(event).isEmpty() && android.os.SystemClock.elapsedRealtime() < limit) {
@@ -78,6 +84,12 @@ public class RevisitUiTest {
             if (captured != null) Files.deleteIfExists(captured.toPath());
             Files.deleteIfExists(reference.toPath());
         }
+    }
+
+    private static void openMenu(UiDevice device) {
+        UiObject2 menu = device.wait(Until.findObject(By.desc("工具菜单")), 10000);
+        assertNotNull(menu);
+        menu.click();
     }
 
     private static void evidence(UiDevice device, Context context, String name) {

@@ -72,6 +72,79 @@ public class TrashUiTest {
         }
     }
 
+    @Test public void pagingAndUndoKeepOriginalsUntilExplicitReview() throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context context = instrumentation.getTargetContext();
+        var device = UiDevice.getInstance(instrumentation);
+        var stores = Stores.get(context);
+        String pkg = context.getPackageName();
+        if (PhotoAccess.scope(context) != PhotoAccess.Scope.FULL) {
+            instrumentation.getUiAutomation().grantRuntimePermission(pkg, PhotoAccess.permissions()[0]);
+        }
+        var resolver = context.getContentResolver();
+        Uri first = insertImage(resolver, "MemoFrame-page-" + UUID.randomUUID() + ".png");
+        Uri second = null;
+        long a = -1, b = -1;
+        try {
+            second = insertImage(resolver, "MemoFrame-swipe-" + UUID.randomUUID() + ".png");
+            stores.media.scan(new CancellationSignal(), count -> {});
+            a = stores.media.read("SELECT * FROM media_asset WHERE source_uri=?", first.toString()).get(0).id();
+            b = stores.media.read("SELECT * FROM media_asset WHERE source_uri=?", second.toString()).get(0).id();
+            context.startActivity(com.memoframe.app.ui.RecallActivity.open(context, "group")
+                    .putExtra("ids", new long[]{a,b}).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            find(device, "1 / 2");
+            int x = device.getDisplayWidth() / 2, y = device.getDisplayHeight() / 2;
+            device.swipe(x * 8 / 5, y, x * 2 / 5, y, 35);
+            find(device, "2 / 2");
+            device.waitForIdle();
+            device.click(x, y);
+            android.os.SystemClock.sleep(75);
+            device.click(x, y);
+            assertTrue(device.wait(Until.hasObject(By.desc("取消珍藏")), 5000));
+            device.waitForIdle();
+            assertTrue(stores.media.photo(b).favorite());
+            assertFalse(stores.media.photo(a).favorite());
+            assertFalse(queued(stores, a));
+            device.click(x, y);
+            assertTrue(device.wait(Until.gone(By.res(pkg, "reader_top")), 5000));
+            device.pressBack();
+            find(device, "2 / 2");
+            find(device, "回到那天").click();
+            assertTrue(device.wait(Until.hasObject(By.textContains("左右滑动，长按整理")), 10000));
+            assertFalse(queued(stores, a));
+            assertFalse(queued(stores, b));
+            device.pressBack();
+            find(device, "2 / 2");
+            device.waitForIdle();
+            device.swipe(x * 2 / 5, y, x * 8 / 5, y, 35);
+            find(device, "1 / 2");
+            device.waitForIdle();
+            device.swipe(x, y + y/3, x, y - y/3, 36);
+            find(device, "1 / 1");
+            assertFalse(queued(stores, a));
+            device.findObject(By.res(pkg, "reader_undo")).click();
+            find(device, "1 / 2");
+            device.waitForIdle();
+            device.findObject(By.res(pkg, "reader_trash")).click();
+            find(device, "1 / 1");
+            device.pressBack();
+            find(device, "复核照片").click();
+            find(device, "申请回收").click();
+            assertTrue(device.wait(Until.gone(By.text("申请回收")), 5000));
+            confirmButton(device, "button2").click();
+            assertNotNull(device.wait(Until.findObject(By.textContains("已取消系统回收")), 10000));
+            assertEquals(0, trashState(context, first));
+            assertEquals(0, trashState(context, second));
+            assertTrue(queued(stores, a));
+            assertFalse(queued(stores, b));
+        } finally {
+            resolver.delete(first, null, null);
+            if (second != null) resolver.delete(second, null, null);
+            if (a > 0) stores.db.getWritableDatabase().delete("media_asset", "id=?", new String[]{Long.toString(a)});
+            if (b > 0) stores.db.getWritableDatabase().delete("media_asset", "id=?", new String[]{Long.toString(b)});
+        }
+    }
+
     private static boolean queued(Stores stores, long photo) {
         return stores.media.queued().stream().anyMatch(item -> item.id() == photo);
     }
@@ -101,6 +174,8 @@ public class TrashUiTest {
     }
 
     private static void selectTarget(UiDevice device, Context context, String name) {
+        assertTrue(device.wait(Until.hasObject(By.textContains("张待处理")), 10000));
+        device.findObject(By.res(context.getPackageName(), "tool_menu")).click();
         find(device, "申请移入系统回收站").click();
         var grid = device.wait(Until.findObject(By.res(context.getPackageName(), "photo_selection_grid")), 12000);
         assertNotNull("Selection grid did not appear", grid);

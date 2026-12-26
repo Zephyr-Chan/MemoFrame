@@ -26,9 +26,10 @@ import java.util.function.IntConsumer;
 
 public final class MediaLibrary {
     public static final int PAGE_SIZE = 60;
-    public static final String VISIBLE = "(a.private_path IS NOT NULL OR a.source_access='AVAILABLE')";
+    public static final String VISIBLE = "((a.private_path IS NOT NULL OR a.source_access='AVAILABLE')"
+            +" AND NOT EXISTS(SELECT 1 FROM album_exclusion excluded WHERE excluded.album_key=a.album_key))";
     private static final String[] COLUMNS = {_ID, DISPLAY_NAME, MIME_TYPE, SIZE, DATE_TAKEN,
-            DATE_ADDED, DATE_MODIFIED, WIDTH, HEIGHT, BUCKET_DISPLAY_NAME};
+            DATE_ADDED, DATE_MODIFIED, WIDTH, HEIGHT, BUCKET_DISPLAY_NAME,RELATIVE_PATH,BUCKET_ID};
     private final Context context;
     private final ContentResolver resolver;
     private final MemoryDb db;
@@ -39,10 +40,38 @@ public final class MediaLibrary {
         resolver = context.getContentResolver();
     }
 
+    static final String NOT_QUEUED = VISIBLE
+            + " AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)";
+    static final String ACTIVE = NOT_QUEUED + " AND a.source_access<>'TRASHED'";
+
+    /** Common review and reminder criteria. The caller applies its own date window. */
+    public String reviewSource() {
+        String where = ACTIVE;
+        if (PhotoAccess.scope(context) == PhotoAccess.Scope.NONE) {
+            where += " AND (a.private_path IS NOT NULL OR a.source_kind='PICKER')";
+        }
+        return " FROM media_asset a WHERE " + where
+                + " AND NOT EXISTS(SELECT 1 FROM event_asset ea JOIN memory_event e ON ea.event_id=e.id"
+                + " WHERE ea.asset_id=a.id AND e.hidden=1)";
+    }
+
+    public List<Photo> journalPhotos() {
+        return read("SELECT a.* FROM media_asset a WHERE " + NOT_QUEUED + " ORDER BY a.captured_at DESC,a.id DESC");
+    }
+
+    public List<Photo> creationCovers() {
+        return read("SELECT a.* FROM media_asset a WHERE " + NOT_QUEUED + " ORDER BY a.favorite DESC,a.captured_at DESC LIMIT 2");
+    }
+
+    public List<Photo> adviceCandidates() {
+        return read("SELECT a.* FROM media_asset a WHERE " + ACTIVE + " ORDER BY a.captured_at DESC,a.id DESC LIMIT 36");
+    }
+
     public int scan(CancellationSignal cancel, IntConsumer progress) {
         PhotoAccess.Scope scope = PhotoAccess.scope(context);
         Set<String> seen = new HashSet<>();
         List<ContentValues> batch = new ArrayList<>(200);
+        Set<String> excluded=new AlbumRules(context,db).excluded();
         if (scope != PhotoAccess.Scope.NONE) {
             for (String volume : MediaStore.getExternalVolumeNames(context)) {
                 Uri collection = getContentUri(volume);
@@ -50,6 +79,8 @@ public final class MediaLibrary {
                     if (c == null) throw new IllegalStateException("MediaStore returned no cursor");
                     while (c.moveToNext()) {
                         cancel.throwIfCanceled();
+                        String albumKey=AlbumRules.key(volume,c.getString(10),c.getString(11));
+                        if(excluded.contains(albumKey))continue;
                         String source = ContentUris.withAppendedId(collection, c.getLong(0)).toString();
                         if (!seen.add(source)) continue;
                         long taken = c.getLong(4);
@@ -59,6 +90,7 @@ public final class MediaLibrary {
                         values.put("width", c.getInt(7));
                         values.put("height", c.getInt(8));
                         values.put("bucket_name", c.getString(9));
+                        values.put("album_key",albumKey);
                         batch.add(values);
                         if (batch.size() == 200) {
                             saveBatch(batch);
@@ -176,14 +208,70 @@ public final class MediaLibrary {
     }
 
     public List<Photo> page(String filter, LocalDate date, int offset) {
+        return page(filter, date, "", offset, PAGE_SIZE);
+    }
+
+    public List<Photo> page(String filter, LocalDate date, String query, int offset, int limit) {
+        return page(filter, date, query, offset, limit, false);
+    }
+
+    public List<Photo> page(String filter, LocalDate date, String query, int offset, int limit, boolean pendingOnly) {
         List<String> args = new ArrayList<>();
-        String where = VISIBLE;
+        String where = VISIBLE + filters(filter, date, query, pendingOnly, args);
+        args.add(Integer.toString(limit));
+        args.add(Integer.toString(offset));
+        return read("SELECT a.* FROM media_asset a WHERE " + where
+                + " ORDER BY a.captured_at DESC,a.id DESC LIMIT ? OFFSET ?", args.toArray(new String[0]));
+    }
+
+    /** Additional bound conditions shared by the gallery and the randomized viewer. */
+    public static String filters(String filter, LocalDate date, String query, boolean pendingOnly, List<String> args) {
+        String where = "";
         if ("favorites".equals(filter)) where += " AND a.favorite=1";
         if (DemoMedia.FILTER.equals(filter)) {
             where += " AND a.private_path LIKE ?";
             args.add(DemoMedia.FOLDER + "%");
         }
-        if ("unreviewed".equals(filter)) {
+        if ("screenshots".equals(filter)) {
+            where += " AND " + screenshotCondition();
+        } else if (filter != null && (filter.startsWith("album:in:") || filter.startsWith("album:out:"))) {
+            boolean exclude = filter.startsWith("album:out:");
+            String payload = filter.substring(exclude ? "album:out:".length() : "album:in:".length());
+            List<String> albums = new ArrayList<>();
+            boolean screenshots = false;
+            try {
+                org.json.JSONArray values = new org.json.JSONArray(payload);
+                for (int i = 0; i < values.length(); i++) {
+                    String value = values.optString(i, "");
+                    if ("@screenshots".equals(value)) screenshots = true;
+                    else if (!value.isBlank()) albums.add(value);
+                }
+            } catch (org.json.JSONException ignored) { }
+            List<String> terms = new ArrayList<>();
+            if (!albums.isEmpty()) {
+                StringBuilder placeholders = new StringBuilder();
+                for (int i = 0; i < albums.size(); i++) {
+                    if (i > 0) placeholders.append(',');
+                    placeholders.append('?');
+                }
+                terms.add("coalesce(nullif(trim(a.bucket_name),''),'未分类') "
+                        + (exclude ? "NOT IN (" : "IN (") + placeholders + ")");
+            }
+            if (screenshots) terms.add(exclude ? "NOT " + screenshotCondition() : screenshotCondition());
+            if (terms.isEmpty()) where += exclude ? "" : " AND 0";
+            else {
+                where += " AND " + (exclude ? "(" + String.join(" AND ", terms) + ")"
+                        : "(" + String.join(" OR ", terms) + ")");
+                args.addAll(albums);
+            }
+        } else if (filter != null && filter.startsWith("album:not:")) {
+            where += " AND coalesce(nullif(trim(a.bucket_name),''),'未分类')<>?";
+            args.add(filter.substring("album:not:".length()));
+        } else if (filter != null && filter.startsWith("album:")) {
+            where += " AND coalesce(nullif(trim(a.bucket_name),''),'未分类')=?";
+            args.add(filter.substring("album:".length()));
+        }
+        if (pendingOnly || "unreviewed".equals(filter)) {
             where += " AND a.reviewed=0 AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)";
         }
         if (date != null) {
@@ -192,15 +280,117 @@ public final class MediaLibrary {
             args.add(Long.toString(date.atStartOfDay(zone).toInstant().toEpochMilli()));
             args.add(Long.toString(date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()));
         }
-        args.add(Integer.toString(PAGE_SIZE));
-        args.add(Integer.toString(offset));
-        return read("SELECT a.* FROM media_asset a WHERE " + where
-                + " ORDER BY a.captured_at DESC,a.id DESC LIMIT ? OFFSET ?", args.toArray(new String[0]));
+        // Substring matching keeps %, _ and backslashes literal. EXISTS avoids duplicate
+        // thumbnails when the same photo belongs to several matching events.
+        String term = query == null ? "" : query.trim();
+        if (!term.isEmpty()) {
+            where += " AND (instr(lower(a.display_name),lower(?))>0 OR instr(lower(a.bucket_name),lower(?))>0"
+                    + " OR EXISTS(SELECT 1 FROM event_asset ea JOIN memory_event e ON e.id=ea.event_id"
+                    + " WHERE ea.asset_id=a.id AND (instr(lower(e.title),lower(?))>0"
+                    + " OR instr(lower(e.tags),lower(?))>0 OR instr(lower(e.description),lower(?))>0))"
+                    + " OR EXISTS(SELECT 1 FROM photo_place p WHERE p.asset_id=a.id AND instr(lower(p.label),lower(?))>0)"
+                    + " OR instr(strftime('%Y-%m-%d',a.captured_at/1000,'unixepoch','localtime'),?)>0"
+                    + " OR instr(strftime('%Y',a.captured_at/1000,'unixepoch','localtime')||'年'||"
+                    + " cast(strftime('%m',a.captured_at/1000,'unixepoch','localtime') AS INTEGER)||'月'||"
+                    + " cast(strftime('%d',a.captured_at/1000,'unixepoch','localtime') AS INTEGER)||'日',?)>0)";
+            args.addAll(List.of(term, term, term, term, term, term, term, term));
+            String season = switch (term) {
+                case "春", "春天", "春季" -> "IN (3,4,5)";
+                case "夏", "夏天", "夏季" -> "IN (6,7,8)";
+                case "秋", "秋天", "秋季" -> "IN (9,10,11)";
+                case "冬", "冬天", "冬季" -> "IN (12,1,2)";
+                default -> "";
+            };
+            if (!season.isEmpty()) {
+                // Season matches are added to the text conditions above.
+                int end = where.length() - 1;
+                where = where.substring(0, end) + " OR cast(strftime('%m',a.captured_at/1000,'unixepoch','localtime') AS INTEGER) "
+                        + season + ")";
+            }
+        }
+        return where;
+    }
+
+    private static String screenshotCondition() {
+        String source = "lower(coalesce(a.bucket_name,'')||'/'||a.display_name)";
+        return "(" + source + " LIKE '%screenshot%' OR " + source + " LIKE '%截屏%' OR "
+                + source + " LIKE '%截图%')";
+    }
+
+    /** Freeze just the matching IDs so changing a favorite cannot shift adjacent pages mid-swipe. */
+    public long[] galleryIds(String filter, LocalDate date, String query) {
+        List<String> args = new ArrayList<>();
+        String where = VISIBLE + filters(filter, date, query == null ? "" : query, false, args);
+        String sql = "SELECT a.id FROM media_asset a WHERE " + where + " ORDER BY a.captured_at DESC,a.id DESC";
+        try (Cursor cursor = db.getReadableDatabase().rawQuery(sql, args.toArray(new String[0]))) {
+            long[] order = new long[cursor.getCount()];
+            while (cursor.moveToNext()) order[cursor.getPosition()] = cursor.getLong(0);
+            return order;
+        }
     }
 
     public Photo photo(long id) {
         List<Photo> photos = read("SELECT * FROM media_asset WHERE id=?", id(id));
         return photos.isEmpty() ? null : photos.get(0);
+    }
+
+    public record Album(String name, int count, long bytes) {}
+
+    public List<String> albums() {
+        List<String> result = new ArrayList<>();
+        for (Album album : albumSummary()) result.add(album.name());
+        return result;
+    }
+
+    public List<Album> albumSummary() {
+        List<Album> result = new ArrayList<>();
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT coalesce(nullif(trim(a.bucket_name),''),'未分类'),"
+                + "count(*),coalesce(sum(a.size_bytes),0) FROM media_asset a WHERE " + VISIBLE
+                + " AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)"
+                + " GROUP BY 1 ORDER BY 1 COLLATE NOCASE", null)) {
+            while (c.moveToNext()) result.add(new Album(c.getString(0), c.getInt(1), c.getLong(2)));
+        }
+        return result;
+    }
+
+    public List<Photo> inAlbumRange(String album, long startAt, long endAt) {
+        if (endAt < startAt) throw new IllegalArgumentException("日期范围不正确");
+        String where = VISIBLE + " AND a.captured_at>=? AND a.captured_at<=?"
+                + " AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)";
+        List<Photo> result;
+        if (album == null || album.isEmpty() || "全部相册".equals(album)) {
+            result = read("SELECT a.* FROM media_asset a WHERE " + where
+                    + " ORDER BY a.captured_at,a.id LIMIT 5000", Long.toString(startAt), Long.toString(endAt));
+        } else if ("未分类".equals(album)) {
+            result = read("SELECT a.* FROM media_asset a WHERE " + where
+                    + " AND (a.bucket_name IS NULL OR trim(a.bucket_name)='')"
+                    + " ORDER BY a.captured_at,a.id LIMIT 5000", Long.toString(startAt), Long.toString(endAt));
+        } else {
+            result = read("SELECT a.* FROM media_asset a WHERE " + where + " AND a.bucket_name=?"
+                    + " ORDER BY a.captured_at,a.id LIMIT 5000", Long.toString(startAt), Long.toString(endAt), album);
+        }
+        return result;
+    }
+
+    public List<Photo> selection(long[] ids) {
+        List<Photo> result = new ArrayList<>(ids.length);
+        for (long id : ids) {
+            Photo photo = photo(id);
+            if (photo == null || !photo.available()) throw new IllegalArgumentException("部分照片已不可访问，请重新选取");
+            result.add(photo);
+        }
+        return result;
+    }
+
+    public void favoriteAll(long[] ids, boolean value) {
+        SQLiteDatabase sql = db.getWritableDatabase();
+        sql.beginTransaction();
+        try {
+            for (long id : ids) favorite(id, value);
+            sql.setTransactionSuccessful();
+        } finally {
+            sql.endTransaction();
+        }
     }
 
     public List<Photo> read(String query, String... args) {
@@ -230,6 +420,7 @@ public final class MediaLibrary {
                 stage(id, System.currentTimeMillis());
             }
             if (!"skip".equals(action)) setReview(id, photo.favorite() || "favorite".equals(action), true);
+            if (!"skip".equals(action)) com.memoframe.app.revisit.ActivityHistory.record(sql,"PHOTO",id);
             sql.setTransactionSuccessful();
             return state;
         } finally {
@@ -255,6 +446,17 @@ public final class MediaLibrary {
         values.put("asset_id", id);
         values.put("staged_at", time);
         db.getWritableDatabase().insertWithOnConflict("cleanup_queue", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    public void stageReviewed(long[] ids) {
+        SQLiteDatabase sql = db.getWritableDatabase();
+        sql.beginTransaction();
+        try {
+            for (long id : ids) review(id, "trash");
+            sql.setTransactionSuccessful();
+        } finally {
+            sql.endTransaction();
+        }
     }
 
     public List<Photo> queued() {

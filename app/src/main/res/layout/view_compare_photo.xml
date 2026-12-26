@@ -1,0 +1,12 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    android:layout_margin="5dp" android:background="@drawable/matte">
+    <com.memoframe.app.ui.InspectPhoto android:id="@+id/inspect_image" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:contentDescription="@string/gallery_zoom" />
+    <TextView android:id="@+id/compare_badge" style="@style/InspectLabel" android:layout_margin="12dp"
+        android:background="@drawable/inspect_chip" android:paddingHorizontal="12dp" android:paddingVertical="6dp"
+        android:textSize="13sp" />
+    <ImageButton android:id="@+id/compare_heart" style="@style/GlassIcon" android:layout_gravity="top|end"
+        android:layout_margin="8dp" android:background="@drawable/inspect_chip" android:src="@drawable/ic_heart"
+        android:contentDescription="@string/review_fav" />
+</FrameLayout>

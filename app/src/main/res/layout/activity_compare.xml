@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/night_base">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp" android:paddingVertical="10dp" android:gravity="center_vertical">
+        <ImageButton android:id="@+id/back" style="@style/GlassIcon" android:src="@drawable/ic_back"
+            android:contentDescription="@string/back" />
+        <TextView style="@style/InspectLabel" android:layout_width="0dp" android:layout_weight="1"
+            android:text="@string/compare_heading" android:textSize="20sp" />
+        <TextView android:id="@+id/compare_reset" style="@style/GlassText" android:text="@string/compare_reset" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/compare_pair" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="8dp">
+        <include android:id="@+id/compare_first" layout="@layout/view_compare_photo" />
+        <include android:id="@+id/compare_second" layout="@layout/view_compare_photo" />
+    </LinearLayout>
+    <TextView android:id="@+id/compare_note" style="@style/InspectLabel" android:layout_width="match_parent"
+        android:text="@string/compare_note" android:paddingTop="8dp" android:textSize="13sp" android:textColor="#D0DAEB" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="18dp" android:paddingVertical="16dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/compare_sync" style="@style/GlassText" android:layout_width="0dp"
+            android:layout_weight="1" android:text="@string/compare_sync" />
+        <TextView android:id="@+id/compare_story" style="@style/StartButton" android:layout_width="0dp"
+            android:layout_weight="1.32" android:layout_marginStart="12dp" android:textSize="16sp"
+            android:minWidth="0dp" android:minHeight="50dp" android:paddingHorizontal="12dp"
+            android:text="@string/compare_story" android:drawableEnd="@drawable/ic_arrow" />
+    </LinearLayout>
+</LinearLayout>

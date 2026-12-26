@@ -1,0 +1,64 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+    <androidx.viewpager2.widget.ViewPager2 android:id="@+id/video_pager" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:orientation="vertical" android:saveEnabled="false" />
+    <LinearLayout android:id="@+id/video_blank" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:gravity="center" android:paddingHorizontal="22dp"
+        android:background="@drawable/stat_banner" android:visibility="gone">
+        <ImageView android:layout_width="64dp" android:layout_height="64dp" android:src="@drawable/ic_video"
+            android:importantForAccessibility="no" app:tint="#D8E8FF"/>
+        <TextView android:id="@+id/video_prompt" style="@style/InspectLabel" android:layout_marginTop="22dp"
+            android:text="@string/video_first" android:textSize="23sp"/>
+        <TextView style="@style/InspectLabel" android:layout_marginTop="9dp" android:textColor="#C4D6F4"
+            android:text="@string/video_privacy" android:textSize="14sp" />
+        <TextView android:id="@+id/video_pick" style="@style/StartButton" android:layout_marginTop="30dp"
+            android:text="@string/video_pick" android:drawableEnd="@drawable/ic_arrow"/>
+        <TextView android:id="@+id/video_scan" style="@style/GlassText" android:layout_marginTop="12dp"
+            android:minWidth="204dp" android:text="@string/video_scan" />
+        <TextView android:id="@+id/video_demo" style="@style/HomeLink" android:layout_marginTop="8dp"
+            android:text="@string/video_try" />
+    </LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="110dp" android:background="@drawable/film_top"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingTop="12dp" android:paddingHorizontal="16dp">
+        <ImageButton android:id="@+id/video_home" style="@style/GlassIcon" android:layout_marginEnd="6dp"
+            android:src="@drawable/ic_back" android:contentDescription="返回回顾首页" />
+        <TextView android:id="@+id/video_filter" style="@style/GlassText" android:drawableEnd="@drawable/ic_down"
+            android:background="@drawable/inspect_chip" android:text="@string/video_title" />
+        <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp"/>
+        <ImageButton android:id="@+id/video_add" style="@style/GlassIcon" android:background="@drawable/inspect_chip"
+            android:src="@drawable/ic_add" android:contentDescription="@string/video_more"/>
+        <ImageButton android:id="@+id/video_stats" style="@style/GlassIcon" android:background="@drawable/inspect_chip"
+            android:layout_marginStart="9dp" android:src="@drawable/ic_stats" android:contentDescription="@string/stats_title" />
+    </LinearLayout>
+    <ImageView android:id="@+id/video_pause" android:layout_width="76dp" android:layout_height="76dp"
+        android:layout_gravity="center" android:background="@drawable/inspect_chip" android:padding="16dp"
+        android:src="@drawable/ic_play" android:visibility="gone" android:contentDescription="@string/video_play"/>
+    <LinearLayout android:id="@+id/video_controls" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_gravity="end|bottom" android:layout_marginEnd="14dp"
+        android:layout_marginBottom="121dp" android:visibility="gone">
+        <ImageButton android:id="@+id/video_volume" style="@style/VideoControl" android:src="@drawable/ic_mute"
+            android:contentDescription="@string/video_audio"/>
+        <ImageButton android:id="@+id/video_heart" style="@style/VideoControl" android:src="@drawable/ic_heart"
+            android:contentDescription="@string/review_fav" />
+        <ImageButton android:id="@+id/video_share" style="@style/VideoControl" android:src="@drawable/ic_share"
+            android:contentDescription="@string/video_share" />
+        <ImageButton android:id="@+id/video_remove" style="@style/VideoControl" android:src="@drawable/ic_trash"
+            android:contentDescription="@string/video_queue"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/video_footer" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:orientation="vertical" android:paddingTop="46dp"
+        android:paddingHorizontal="18dp" android:background="@drawable/film_bottom" android:visibility="gone">
+        <TextView android:id="@+id/video_caption" style="@style/InspectLabel" android:layout_width="match_parent"
+            android:gravity="start" android:textSize="22sp" android:ellipsize="end" android:maxLines="1" android:paddingStart="0dp" android:paddingEnd="45dp" />
+        <TextView android:id="@+id/video_subtitle" style="@style/InspectLabel" android:textColor="#E4EAF3"
+            android:textSize="13sp" android:layout_marginTop="7dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@+id/video_position" style="@style/InspectLabel" android:textSize="12sp" />
+            <SeekBar android:id="@+id/video_seek" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="48dp" android:thumbTint="#FFFFFF" android:progressTint="#FFFFFF"
+                android:progressBackgroundTint="#5EFFFFFF" android:contentDescription="@string/video_seek" />
+            <TextView android:id="@+id/video_duration" style="@style/InspectLabel" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

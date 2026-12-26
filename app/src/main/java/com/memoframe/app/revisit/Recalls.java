@@ -4,11 +4,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.os.CancellationSignal;
 import com.memoframe.app.data.MemoryDb;
 import com.memoframe.app.media.MediaLibrary;
 import com.memoframe.app.media.Photo;
-import com.memoframe.app.media.PhotoAccess;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,7 +14,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
 
 public final class Recalls {
     public static final String ENABLED = "recalls_enabled";
@@ -30,11 +27,6 @@ public final class Recalls {
         this.context = context;
         this.db = db;
         this.media = media;
-    }
-
-    public void checkAccess(CancellationSignal signal) {
-        media.checkPickerAccess();
-        media.scan(signal, count -> {});
     }
 
     public List<Photo> today(LocalDate today) {
@@ -57,12 +49,8 @@ public final class Recalls {
     }
 
     private List<Photo> eligible(java.util.function.Predicate<Photo> filter) {
-        String visible = MediaLibrary.VISIBLE;
-        if (PhotoAccess.scope(context) == PhotoAccess.Scope.NONE) visible += " AND (a.private_path IS NOT NULL OR a.source_kind='PICKER')";
-        List<Photo> result = media.read("SELECT a.* FROM media_asset a WHERE " + visible
-                + " AND a.source_access<>'TRASHED' AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)"
-                + " AND NOT EXISTS(SELECT 1 FROM event_asset ea JOIN memory_event e ON e.id=ea.event_id"
-                + " WHERE ea.asset_id=a.id AND e.hidden=1) ORDER BY a.captured_at DESC,a.id DESC");
+        List<Photo> result = media.read("SELECT a.*" + media.reviewSource()
+                + " ORDER BY a.captured_at DESC,a.id DESC");
         Set<LocalDate> excluded = new HashSet<>(hiddenDates());
         List<Photo> visiblePhotos = new ArrayList<>();
         for (Photo photo : result) {

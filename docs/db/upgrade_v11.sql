@@ -1,0 +1,2 @@
+ALTER TABLE magazine_issue ADD COLUMN cover_style TEXT NOT NULL DEFAULT 'EDITORIAL'
+  CHECK(cover_style IN ('EDITORIAL','OVERLAY','PLATE'));

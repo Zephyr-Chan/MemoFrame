@@ -33,10 +33,12 @@ public final class StoryStore {
     }
 
     public long create(long event, String title, String template, List<Photo> sources) throws IOException {
-        List<Photo> selected = representative(sources, template);
+        // Manual picks retain their order. Only events need automatic selection.
+        List<Photo> selected = event > 0 ? representative(sources, template) : sources;
         List<Story.Item> items = selected.stream().map(photo -> new Story.Item(photo, "", Story.Edit.original()))
                 .collect(Collectors.toList());
-        return save(new Story(0, event, title, template, items));
+        return save(new Story(0, event, title, template,
+                PosterLayout.HERO_GROUP.name(), VisualStyle.PAPER.name(), items));
     }
 
     public long save(Story draft) throws IOException {
@@ -64,6 +66,8 @@ public final class StoryStore {
                 ContentValues values = new ContentValues();
                 values.put("title", title);
                 values.put("template", draft.template());
+                values.put("poster_layout", draft.posterLayout());
+                values.put("visual_style", draft.visualStyle());
                 values.put("updated_at", now);
                 if (project == 0) {
                     if (draft.event() > 0) values.put("event_id", draft.event());
@@ -96,14 +100,15 @@ public final class StoryStore {
 
     public Story get(long project) {
         SQLiteDatabase sql = db.getReadableDatabase();
-        try (Cursor header = sql.rawQuery("SELECT event_id,title,template FROM creation_project WHERE id=?", new String[]{id(project)});
+        try (Cursor header = sql.rawQuery("SELECT event_id,title,template,poster_layout,visual_style FROM creation_project WHERE id=?", new String[]{id(project)});
              Cursor rows = sql.rawQuery("SELECT a.*,i.caption,i.edit_json FROM creation_item i JOIN media_asset a ON a.id=i.asset_id"
                      + " WHERE i.project_id=? ORDER BY i.position", new String[]{id(project)})) {
             if (!header.moveToFirst()) throw new IllegalArgumentException("此草稿已不存在");
             List<Story.Item> items = new ArrayList<>();
             while (rows.moveToNext()) items.add(new Story.Item(Photo.read(rows),
                     rows.getString(rows.getColumnIndexOrThrow("caption")), Story.Edit.read(rows.getString(rows.getColumnIndexOrThrow("edit_json")))));
-            return new Story(project, header.getLong(0), header.getString(1), header.getString(2), items);
+            return new Story(project, header.getLong(0), header.getString(1), header.getString(2),
+                    header.getString(3), header.getString(4), items);
         }
     }
 
@@ -142,15 +147,27 @@ public final class StoryStore {
             while (c.moveToNext()) result.add(new Export(c.getLong(0), c.getLong(1), c.getString(2),
                     Uri.parse(c.getString(3)), c.getString(4), c.getLong(5)));
         }
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT id,trip_title,output_uri,mime_type,created_at"
+                + " FROM trip_export ORDER BY created_at DESC,id DESC", null)) {
+            while (c.moveToNext()) result.add(new Export(-c.getLong(0), 0, c.getString(1) + " · 旅行作品",
+                    Uri.parse(c.getString(2)), c.getString(3), c.getLong(4)));
+        }
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT id,issue_title,output_uri,mime_type,created_at"
+                + " FROM magazine_export ORDER BY created_at DESC,id DESC", null)) {
+            while (c.moveToNext()) result.add(new Export(Long.MIN_VALUE / 2 - c.getLong(0), 0,
+                    c.getString(1) + " · 杂志作品", Uri.parse(c.getString(2)), c.getString(3), c.getLong(4)));
+        }
+        result.sort(Comparator.comparingLong(Export::created).reversed()
+                .thenComparing(Comparator.comparingLong(Export::id).reversed()));
         return result;
     }
 
     private List<Photo> representative(List<Photo> sources, String template) {
         List<Photo> ordered = sources.stream().distinct().sorted(Comparator.comparingLong(Photo::taken)
                 .thenComparingLong(Photo::id)).collect(Collectors.toList());
-        int count = "PAIR".equals(template) ? 2 : Math.min(6, ordered.size());
-        if (ordered.size() < count) throw new IllegalArgumentException("双图需要两张照片，请试用时间轴");
+        int count = Math.min(StoryTemplate.valueOf(template).max, ordered.size());
         validateCount(template, count);
+        if (count == ordered.size()) return ordered;
         Map<Long, Double> quality = new HashMap<>();
         Map<Long, Long> hashes = new HashMap<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT f.asset_id,f.quality,f.dhash"
@@ -177,8 +194,8 @@ public final class StoryStore {
     }
 
     private static void validateCount(String template, int count) {
-        if ("PAIR".equals(template) && count == 2 || "TIMELINE".equals(template) && count >= 1 && count <= 6) return;
-        throw new IllegalArgumentException("双图须有 2 张，时间轴须有 1–6 张照片");
+        StoryTemplate layout = StoryTemplate.valueOf(template);
+        if (!layout.accepts(count)) throw new IllegalArgumentException("所需照片数量为 " + layout.label());
     }
 
     private static String id(long id) { return Long.toString(id); }

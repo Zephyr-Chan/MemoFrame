@@ -8,7 +8,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.database.DatabaseUtils;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.ScrollView;
@@ -37,7 +36,13 @@ public final class SettingsActivity extends ToolActivity {
         boolean recalls = stores.preferences.getBoolean(Recalls.ENABLED, true);
         boolean reminders = stores.preferences.getBoolean(Recalls.REMIND, false);
         Links list = new Links(this);
+        list.add("个人中心", "精选项目、行程、档案与扩展样片",
+                () -> startActivity(ProfileActivity.open(this)));
         list.add("主题", "跟随系统、浅色或深色", this::theme);
+        list.add("通知收件箱", stores.inbox.unreadCount() + " 条未读本机通知",
+                () -> startActivity(InboxActivity.open(this)));
+        list.add("通知偏好", "回顾、创作、地点消息与免打扰",
+                () -> startActivity(NotificationPreferencesActivity.open(this)));
         list.add("回顾", recalls ? "已开启" : "已关闭", () -> {
             stores.preferences.edit().putBoolean(Recalls.ENABLED, !recalls).apply();
             if (recalls) cancelReminder();
@@ -51,28 +56,35 @@ public final class SettingsActivity extends ToolActivity {
                     != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
             else remind(true);
         });
+        list.add("重置回顾顺序", "让看过的照片也能优先抽到", this::resetHistory);
         list.add("管理隐藏日期", "指定日期可恢复", this::hiddenDates);
         list.add("管理隐藏事件", "恢复事件里的影像回顾", this::hiddenEvents);
         list.add("桌面小组件", "显示回顾数量摘要", this::widget);
         list.add("开源声明", "", this::licenses);
         content(list.view);
         run(() -> {
-            var db = stores.db.getReadableDatabase();
-            return new long[]{DatabaseUtils.longForQuery(db, "SELECT count(*) FROM media_asset WHERE reviewed=1", null),
-                    DatabaseUtils.longForQuery(db, "SELECT count(*) FROM memory_event", null),
-                    DatabaseUtils.longForQuery(db, "SELECT count(*) FROM export_record", null)};
-        }, counts -> status.setText("已整理 " + counts[0] + " 张 · " + counts[1] + " 个事件 · " + counts[2] + " 件作品"));
+            var history = stores.organizer.history();
+            return "已回顾 " + stores.review.viewed() + " 张 · " + history.events() + " 个事件 · "
+                    + history.stories() + " 件作品";
+        }, status::setText);
+    }
+
+    private void resetHistory() {
+        new AlertDialog.Builder(this).setTitle("重置回顾顺序？")
+                .setMessage("已回顾张数将清零，照片、珍藏和记忆都会保留。")
+                .setNegativeButton("取消", null).setPositiveButton("重置", (d, which) -> run(() -> {
+                    stores.review.reset();
+                    return true;
+                }, done -> settings())).show();
     }
 
     private void theme() {
         String[] themes = {"跟随系统", "浅色", "深色"};
         int[] modes = {AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES};
-        new AlertDialog.Builder(this).setTitle("主题").setSingleChoiceItems(themes,
-                stores.preferences.getInt("theme_index", 0), (dialog, selected) -> {
+        ChoiceSheet.show(this, "主题", themes, stores.preferences.getInt("theme_index", 0), selected -> {
                     stores.preferences.edit().putInt("theme_index", selected).apply();
                     AppCompatDelegate.setDefaultNightMode(modes[selected]);
-                    dialog.dismiss();
-                }).setNegativeButton("返回", null).show();
+                });
     }
 
     private void remind(boolean enabled) {
@@ -90,7 +102,7 @@ public final class SettingsActivity extends ToolActivity {
 
     private void hiddenDates() {
         title("隐藏日期");
-        actions.removeAllViews();
+        clearActions();
         run(() -> stores.recalls.hiddenDates(), dates -> {
             status.setText(dates.isEmpty() ? "没有已隐藏的日期" : "点击日期恢复回顾");
             Links list = new Links(this);
@@ -120,7 +132,7 @@ public final class SettingsActivity extends ToolActivity {
 
     private void hiddenEvents() {
         title("隐藏事件");
-        actions.removeAllViews();
+        clearActions();
         run(() -> stores.memories.search(""), events -> {
             Links list = new Links(this);
             int count = 0;
@@ -140,7 +152,7 @@ public final class SettingsActivity extends ToolActivity {
         });
     }
 
-    private void returnToSettings() { actions.removeAllViews(); settings(); }
+    private void returnToSettings() { clearActions(); settings(); }
 
     private void widget() {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);

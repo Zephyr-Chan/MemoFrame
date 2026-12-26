@@ -1,0 +1,25 @@
+<resources>
+    <string name="compare_size">%1$s　%2$s</string>
+    <string name="compare_pair">对比</string>
+    <string name="compare_heading">双图对比</string>
+    <string name="compare_sync">联动已开</string>
+    <string name="compare_free">独立查看</string>
+    <string name="compare_reset">复位</string>
+    <string name="compare_story">制作双图</string>
+    <string name="compare_note">双击放大，拖动查看细节</string>
+    <string name="gallery_back">返回图库</string>
+    <string name="gallery_add">归入记忆</string>
+    <string name="gallery_zoom">双击放大</string>
+    <string name="gallery_detail">照片信息</string>
+    <string name="gallery_more">更多操作</string>
+    <string name="gallery_error">照片已不可访问，请返回图库重新选择</string>
+    <string name="gallery_many">分享所选照片</string>
+    <style name="InspectLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:gravity">center</item>
+    </style>
+</resources>

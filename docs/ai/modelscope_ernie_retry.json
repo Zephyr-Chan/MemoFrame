@@ -1,0 +1,12 @@
+{
+  "base_url": "https://api-inference.modelscope.cn/v1",
+  "tested_at_utc": "2026-12-23T10:01:29Z",
+  "model": "PaddlePaddle/ERNIE-4.5-VL-28B-A3B-PT",
+  "image_name": "coast.jpg",
+  "duration_seconds": 3.5,
+  "success": false,
+  "error": {
+    "http_status": 401,
+    "error_excerpt": "{\"error\":{\"code\":\"invalid_model\",\"message\":\"The model does not exist or you do not have access to it.\",\"type\":\"invalid_request_error\"},\"id\":\"as-pzvc8g5iya\"}"
+  }
+}

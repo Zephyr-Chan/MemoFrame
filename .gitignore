@@ -8,3 +8,13 @@ local.properties
 captures/
 
 gradle/gradle-daemon-jvm.properties
+
+server/*.sqlite3*
+server/__pycache__/
+
+server/.env
+server/backups/
+server/memoframe-cloud.zip
+
+Toolkit/
+.workbuddy/

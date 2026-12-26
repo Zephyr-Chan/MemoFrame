@@ -6,7 +6,18 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-public record Story(long id, long event, String title, String template, List<Item> items) {
+public record Story(long id, long event, String title, String template, String posterLayout,
+                    String visualStyle, List<Item> items) {
+    public Story(long id, long event, String title, String template, List<Item> items) {
+        this(id, event, title, template, PosterLayout.DOUBLE_COLUMN.name(), VisualStyle.PAPER.name(), items);
+    }
+
+    public Story {
+        PosterLayout.valueOf(posterLayout);
+        VisualStyle.valueOf(visualStyle);
+        items = List.copyOf(items);
+    }
+
     public record Item(Photo photo, String caption, Edit edit) {}
 
     public record Edit(int rotation, float left, float top, float right, float bottom) {

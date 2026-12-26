@@ -1,0 +1,24 @@
+<resources>
+    <string name="video_title">我的视频</string>
+    <string name="video_pick">选择视频</string>
+    <string name="video_scan">扫描本机视频</string>
+    <string name="video_first">上下滑动，回看每一段</string>
+    <string name="video_privacy">仅在本机播放，默认静音</string>
+    <string name="video_try">体验 2 段竖屏样片</string>
+    <string name="video_more">添加视频</string>
+    <string name="video_audio">开启声音</string>
+    <string name="video_mute">静音</string>
+    <string name="video_share">分享视频</string>
+    <string name="video_play">播放或暂停</string>
+    <string name="video_seek">视频进度</string>
+    <string name="video_gestures">上下切换 · 轻触暂停 · 长按 2 倍速</string>
+    <string name="video_speed">2× 快进</string>
+    <string name="video_queue">加入视频待清理</string>
+    <string name="video_idle">加载中…</string>
+    <string name="video_cannot">无法播放这段视频，请检查权限或上滑切换</string>
+    <string name="video_picker_tip">暂时没有可访问的视频</string>
+    <style name="VideoControl" parent="GlassIcon">
+        <item name="android:background">@drawable/inspect_chip</item>
+        <item name="android:layout_marginTop">13dp</item>
+    </style>
+</resources>

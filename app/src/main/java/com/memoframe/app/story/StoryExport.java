@@ -1,6 +1,6 @@
 package com.memoframe.app.story;
 
-import android.content.ContentValues;
+import com.memoframe.app.media.MediaOutput;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ClipData;
@@ -17,30 +17,15 @@ public final class StoryExport {
     public record Result(Uri uri, String mime, boolean indexed) {}
 
     public static Result save(Context context, StoryStore store, Story story, boolean png, CancellationSignal cancel) throws IOException {
-        var resolver = context.getContentResolver();
         Bitmap bitmap = new StoryRenderer(context).render(story, 4096, cancel);
-        Uri uri = null;
-        boolean published = false;
         String mime = png ? "image/png" : "image/jpeg";
         try {
-            cancel.throwIfCanceled();
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Images.Media.DISPLAY_NAME, "MemoFrame-" + UUID.randomUUID() + (png ? ".png" : ".jpg"));
-            values.put(MediaStore.Images.Media.MIME_TYPE, mime);
-            values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MemoryApp");
-            values.put(MediaStore.Images.Media.IS_PENDING, 1);
-            uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
-            if (uri == null) throw new IOException("MediaStore did not create output");
-            try (var stream = resolver.openOutputStream(uri)) {
-                if (stream == null || !bitmap.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 92, stream)) {
-                    throw new IOException("Could not write rendered image");
-                }
-            }
-            cancel.throwIfCanceled();
-            values.clear();
-            values.put(MediaStore.Images.Media.IS_PENDING, 0);
-            if (resolver.update(uri, values, null, null) != 1) throw new IOException("Could not publish rendered image");
-            published = true;
+            String filename = "MemoFrame-" + UUID.randomUUID() + (png ? ".png" : ".jpg");
+            Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            Uri uri = MediaOutput.publish(context, collection, "Pictures/MemoryApp", filename, mime, cancel, stream -> {
+                Bitmap.CompressFormat format = png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
+                if (!bitmap.compress(format, 92, stream)) throw new IOException("Could not write rendered image");
+            });
             try {
                 store.recordExport(story.id(), uri, mime);
                 return new Result(uri, mime, true);
@@ -49,7 +34,6 @@ public final class StoryExport {
             }
         } finally {
             bitmap.recycle();
-            if (!published && uri != null) resolver.delete(uri, null, null); // This app's incomplete output only.
         }
     }
 

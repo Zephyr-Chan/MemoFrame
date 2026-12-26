@@ -10,7 +10,7 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.signature.ObjectKey;
 import com.memoframe.app.R;
 import com.memoframe.app.media.Photo;
 import java.util.ArrayList;
@@ -97,7 +97,7 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
         if (payloads.isEmpty()) onBindViewHolder(holder, position);
         else markSelection(holder, rows.get(position));
     }
-    @Override public void onViewRecycled(Holder holder) { Glide.with(holder.image).clear(holder.image); }
+    @Override public void onViewRecycled(Holder holder) { PhotoGrid.clear(holder.image); }
 
     public static ImageView largeImage(Context context) {
         ImageView view = new ImageView(context);
@@ -106,11 +106,16 @@ public final class PhotoGrid extends RecyclerView.Adapter<PhotoGrid.Holder> {
         return view;
     }
 
+    static void clear(View view) {
+        Glide.with(view.getContext().getApplicationContext()).clear(view);
+    }
+
     public static void show(ImageView view, Photo photo) {
         Uri uri = photo.uri(view.getContext().getFilesDir());
         view.setContentDescription(photo.name());
-        var request = Glide.with(view).load(uri).placeholder(R.color.selected).error(R.color.selected);
-        if (photo.privatePath() == null) request = request.diskCacheStrategy(DiskCacheStrategy.NONE).skipMemoryCache(true);
+        var request = Glide.with(view).load(uri)
+                .signature(new ObjectKey(photo.id() + ":" + photo.modified() + ":" + photo.size()))
+                .placeholder(R.color.selected).error(R.color.selected);
         request.into(view);
     }
 

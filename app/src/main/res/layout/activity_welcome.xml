@@ -1,0 +1,25 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/welcome_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#FFFFFF">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingVertical="30dp" android:gravity="center_horizontal">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="MemoFrame" android:fontFamily="sans-serif-medium" android:textSize="23sp" android:textColor="#20232B" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="278dp" android:layout_marginTop="26dp">
+            <ImageView android:id="@+id/welcome_left" android:layout_width="130dp" android:layout_height="188dp"
+                android:layout_gravity="center_vertical|start" android:layout_marginStart="15dp" android:rotation="-10" android:scaleType="centerCrop" />
+            <ImageView android:id="@+id/welcome_right" android:layout_width="130dp" android:layout_height="188dp"
+                android:layout_gravity="center_vertical|end" android:layout_marginEnd="15dp" android:rotation="10" android:scaleType="centerCrop" />
+            <ImageView android:id="@+id/welcome_center" android:layout_width="178dp" android:layout_height="234dp"
+                android:layout_gravity="center" android:elevation="5dp" android:scaleType="centerCrop" />
+        </FrameLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:text="让照片成为记忆" android:fontFamily="sans-serif-medium" android:textSize="29sp" android:textColor="#20232B" android:layout_marginTop="6dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:text="回顾、整理与创作你自己的影像故事" android:textColor="#787B86" android:textSize="14sp" android:layout_marginTop="12dp" android:layout_marginBottom="28dp" />
+        <Button android:id="@+id/welcome_login" style="@style/ActionPrimary" android:layout_height="54dp" android:text="登录 / 注册" />
+        <Button android:id="@+id/welcome_guest" style="@style/ActionSoft" android:layout_height="54dp" android:layout_marginTop="12dp" android:text="游客登录" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp"
+            android:textColor="#787B86" android:layout_marginTop="12dp" android:text="游客可使用本机相册、记忆与创作功能" />
+    </LinearLayout>
+</ScrollView>

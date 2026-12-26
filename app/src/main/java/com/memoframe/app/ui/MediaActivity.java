@@ -1,5 +1,7 @@
 package com.memoframe.app.ui;
 
+import static com.memoframe.app.ui.ScreenTasks.errorMessage;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -7,19 +9,27 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.provider.MediaStore;
-import android.view.MotionEvent;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.view.View;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.HorizontalScrollView;
+import android.widget.Toast;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
-import com.memoframe.app.media.MediaLibrary;
 import com.memoframe.app.media.Photo;
 import com.memoframe.app.media.SimilarPhotos;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.ArrayList;
 
 public final class MediaActivity extends ToolActivity {
     private final androidx.activity.result.ActivityResultLauncher<IntentSenderRequest> trashPrompt =
@@ -32,12 +42,11 @@ public final class MediaActivity extends ToolActivity {
                 } else trash("已取消系统回收");
             });
     private long[] pendingTrash = new long[0];
-    private List<Photo> review = List.of();
-    private int reviewAt, batch;
-    private MediaLibrary.ReviewState previous;
+    private int batch;
     private CancellationSignal analysis;
-    private float touchStart;
-    private boolean busy;
+    private final List<SimilarGroup> similarGroups = new ArrayList<>();
+    private final List<SimilarRemoval> similarRemoved = new ArrayList<>();
+    private boolean similarBusy;
 
     public static Intent open(Context context, String mode) {
         return new Intent(context, MediaActivity.class).putExtra("mode", mode);
@@ -56,9 +65,18 @@ public final class MediaActivity extends ToolActivity {
         }
         switch (getIntent().getStringExtra("mode")) {
             case "detail" -> detail();
-            case "review" -> loadReview();
+            case "review" -> {
+                startActivity(RecallActivity.open(this, "filtered"));
+                finish();
+            }
             case "similar" -> analyze();
-            case "trash" -> trash("");
+            case "trash" -> {
+                long[] ids = getIntent().getLongArrayExtra("review_ids");
+                if (saved == null && ids != null && ids.length > 0) {
+                    title("待清理");
+                    run(() -> stores.media.selection(ids), this::requestTrash, issue -> trash(errorMessage(issue)));
+                } else trash("");
+            }
             default -> finish();
         }
     }
@@ -84,7 +102,7 @@ public final class MediaActivity extends ToolActivity {
             }
             status.setText(photo.name() + " · " + photo.date() + ("ADDED".equals(photo.timeSource()) ? "（添加日期）" : ""));
             picture(photo);
-            actions.removeAllViews();
+            clearActions();
             action(photo.favorite() ? "取消珍藏" : "珍藏", () -> {
                 enableActions(false);
                 run(() -> { stores.media.favorite(id, !photo.favorite()); return id; }, ignored -> detail());
@@ -95,141 +113,264 @@ public final class MediaActivity extends ToolActivity {
         });
     }
 
-    private ImageView picture(Photo photo) {
+    private void picture(Photo photo) {
         ImageView image = PhotoGrid.largeImage(this);
         PhotoGrid.show(image, photo);
         content(image);
-        return image;
-    }
-
-    private void loadReview() {
-        title("滑动整理");
-        run(() -> stores.media.page("unreviewed", null, 0), list -> {
-            review = list;
-            reviewAt = 0;
-            previous = null;
-            showReview();
-        });
-    }
-
-    private void showReview() {
-        actions.removeAllViews();
-        if (reviewAt >= review.size()) {
-            body.removeAllViews();
-            status.setText(review.isEmpty() ? "没有待整理照片" : "本轮已浏览 " + reviewAt + " 张");
-            if (review.size() == MediaLibrary.PAGE_SIZE) action("重新载入待整理照片", this::loadReview);
-        } else {
-            Photo photo = review.get(reviewAt);
-            status.setText((reviewAt + 1) + " / " + review.size() + " · " + photo.date() + " · 左滑待清理，右滑保留");
-            ImageView image = picture(photo);
-            image.setOnTouchListener((view, event) -> {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) touchStart = event.getX();
-                if (event.getAction() == MotionEvent.ACTION_UP) {
-                    float distance = (event.getX() - touchStart) / image.getWidth();
-                    if (Math.abs(distance) > .2f) review(distance > 0 ? "keep" : "trash");
-                    else view.performClick();
-                }
-                return true;
-            });
-            action("保留", () -> review("keep"));
-            action("珍藏", () -> review("favorite"));
-            action("待清理", () -> review("trash"));
-            action("跳过", () -> review("skip"));
-        }
-        if (previous != null) action("撤销上一步", () -> {
-            if (busy) return;
-            busy = true;
-            enableActions(false);
-            MediaLibrary.ReviewState undo = previous;
-            run(() -> { stores.media.undo(undo); return undo; }, saved -> {
-                busy = false;
-                previous = null;
-                reviewAt--;
-                showReview();
-            }, this::reviewError);
-        });
-    }
-
-    private void review(String action) {
-        if (busy) return;
-        busy = true;
-        enableActions(false);
-        long id = review.get(reviewAt).id();
-        run(() -> stores.media.review(id, action), saved -> {
-            busy = false;
-            previous = saved;
-            reviewAt++;
-            showReview();
-        }, this::reviewError);
-    }
-
-    private void reviewError(Exception error) {
-        busy = false;
-        status.setText(errorMessage(error));
-        enableActions(true);
     }
 
     private void analyze() {
-        title("相似建议");
-        actions.removeAllViews();
+        title("相似与重复");
+        clearActions();
         body.removeAllViews();
         status.setText("正在计算照片指纹…");
         analysis = new CancellationSignal();
         CancellationSignal signal = analysis;
         action("取消分析", signal::cancel);
-        run(() -> new SimilarPhotos(stores.app, stores.db, stores.media).analyze(batch * SimilarPhotos.BATCH, signal,
-                count -> runOnUiThread(() -> { if (!isDestroyed()) status.setText("已检查 " + count + " 张"); })),
+        run(() -> { stores.index.photos(signal); return stores.similar.analyze(batch * SimilarPhotos.BATCH, signal,
+                count -> runOnUiThread(() -> { if (!isDestroyed()) status.setText("已检查 " + count + " 张"); })); },
                 result -> {
                     analysis = null;
-                    actions.removeAllViews();
+                    clearActions();
                     status.setText("成功读取 " + result.read() + "/" + result.total() + " 张，发现 "
-                            + result.groups().size() + " 组。相似照片需要人工确认。");
-                    if (!result.groups().isEmpty()) {
-                        RecyclerView list = new RecyclerView(this);
-                        var covers = result.groups().stream().map(items -> items.get(0)).collect(Collectors.toList());
-                        new PhotoGrid(list, 2, photo -> compareGroup(result.groups().get(covers.indexOf(photo))),
-                                photo -> "建议代表图 · " + photo.date()).replace(covers);
-                        content(list);
-                    }
+                            + result.groups().size() + " 组。上下两排可独立横向浏览；上滑单张照片加入待清理。");
+                    similarGroups.clear();
+                    similarRemoved.clear();
+                    for (List<Photo> group : result.groups()) similarGroups.add(new SimilarGroup(group));
+                    renderSimilarGroups(0);
+                    if(!result.groups().isEmpty()) action("批量选择候选照片", this::chooseSimilar);
                     if (result.total() == SimilarPhotos.BATCH) action("分析下一批", () -> { batch++; analyze(); });
                 }, error -> {
                     analysis = null;
-                    actions.removeAllViews();
+                    clearActions();
                     status.setText(errorMessage(error));
                     action("重试", this::analyze);
                 });
     }
 
-    private void compareGroup(List<Photo> photos) {
-        RecyclerView list = new RecyclerView(this);
-        new PhotoGrid(list, 2, photo -> startActivity(detail(this, photo.id())),
-                photo -> photo.id() == photos.get(0).id() ? "建议代表图" : photo.name()).replace(photos);
-        new AlertDialog.Builder(this).setTitle("组内比较").setView(list).setPositiveButton("返回", null)
-                .setNeutralButton("选两张并排查看", (dialog, which) ->
-                        EventDialogs.photos(this, "选择两张相似照片", photos, 2, this::sideBySide)).show();
+    private void chooseSimilar() {
+        List<Photo> candidates=new ArrayList<>();
+        for(SimilarGroup group:similarGroups) {
+            Photo keep=group.rows.get(0).isEmpty()?null:group.rows.get(0).get(0);
+            for(Photo photo:group.all()) if(photo!=keep && !photo.favorite() && "MEDIASTORE".equals(photo.kind())) candidates.add(photo);
+        }
+        if(candidates.isEmpty()){status.setText("没有可批量清理的候选照片");return;}
+        EventDialogs.photos(this,"勾选要加入待清理的照片",candidates,1,candidates.size(),chosen -> {
+            new AlertDialog.Builder(this).setTitle("加入待清理")
+                    .setMessage("已选择 "+chosen.size()+" 张，稍后可在待清理中复核。")
+                    .setNegativeButton("取消",null).setPositiveButton("确认",(dialog,which)->run(()->{
+                        stores.media.stageReviewed(chosen.stream().mapToLong(Photo::id).toArray());return true;
+                    },ok->analyze())).show();
+        });
     }
 
-    private void sideBySide(List<Photo> photos) {
-        if (photos.size() != 2) {
-            status.setText("并排查看需要选择两张照片");
+    private void renderSimilarGroups(int scrollY) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(2), dp(5), dp(2), dp(18));
+        scroll.addView(column, new ScrollView.LayoutParams(-1, -2));
+        if (similarGroups.isEmpty()) {
+            TextView empty = text("当前批次没有相似照片组", 16, 0xff616a7d, true);
+            empty.setGravity(Gravity.CENTER);
+            column.addView(empty, new LinearLayout.LayoutParams(-1, dp(180)));
+        }
+        int groupNumber = 0;
+        for (SimilarGroup group : similarGroups) {
+            if (group.allEmpty()) continue;
+            groupNumber++;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(13), dp(12), dp(13), dp(12));
+            card.setBackground(round(0xffffffff, 21, 0xffe2e6f0));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            cp.setMargins(0, dp(6), 0, dp(10));
+            column.addView(card, cp);
+
+            LinearLayout heading = new LinearLayout(this);
+            heading.setGravity(Gravity.CENTER_VERTICAL);
+            heading.setMinimumHeight(dp(40));
+            heading.setPadding(dp(6), dp(6), dp(6), dp(6));
+            TextView title = text("相似组 " + String.format(java.util.Locale.ROOT, "%02d", groupNumber), 16, 0xff171c29, true);
+            TextView count = text(group.count() + " 张", 12, 0xff616a7d, false);
+            heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            heading.addView(count);
+            card.addView(heading);
+            TextView hint = text("上下滑组标题浏览 · 左右看同排 · 上滑单张整理", 11, 0xff616a7d, false);
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, -2);
+            hp.topMargin = dp(3);
+            hp.bottomMargin = dp(7);
+            card.addView(hint, hp);
+            addSimilarRow(card, group, 0, "A");
+            addSimilarRow(card, group, 1, "B");
+            List<Photo> all = group.all();
+            if (all.size() >= 2) {
+                TextView compare = text("并排对比这组照片  ›", 12, 0xff254ad0, true);
+                compare.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                compare.setPadding(0, dp(8), 0, dp(3));
+                compare.setOnClickListener(v -> startActivity(CompareActivity.open(this,
+                        new long[]{all.get(0).id(), all.get(1).id()})));
+                card.addView(compare);
+            }
+        }
+        content(scroll);
+        scroll.post(() -> scroll.scrollTo(0, Math.max(0, scrollY)));
+        if (!hasAction("撤销上滑")) action("撤销上滑", this::undoSimilar);
+        if (!hasAction("查看待清理")) action("查看待清理", () -> startActivity(open(this, "trash")));
+    }
+
+    private void addSimilarRow(LinearLayout card, SimilarGroup group, int row, String name) {
+        LinearLayout rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.HORIZONTAL);
+        rail.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = text(name, 11, 0xff616a7d, true);
+        label.setGravity(Gravity.CENTER);
+        label.setBackground(round(0xffedf1fa, 11, Color.TRANSPARENT));
+        rail.addView(label, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        HorizontalScrollView horizontal = new HorizontalScrollView(this);
+        horizontal.setHorizontalScrollBarEnabled(false);
+        horizontal.setFillViewport(false);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(0, dp(142), 1);
+        scrollParams.leftMargin = dp(7);
+        rail.addView(horizontal, scrollParams);
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.HORIZONTAL);
+        horizontal.addView(items, new HorizontalScrollView.LayoutParams(-2, -1));
+        horizontal.post(() -> horizontal.scrollTo(group.offsets[row], 0));
+        int atRow = row;
+        for (Photo photo : group.rows.get(row)) {
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(dp(3), dp(3), dp(3), dp(3));
+            tile.setBackground(round(0xfff2f4f9, 14, 0xffe5e9f1));
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(112), -1);
+            tileParams.setMargins(0, 0, dp(7), 0);
+            items.addView(tile, tileParams);
+            ImageView image = new ImageView(this);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(round(0xffdfe5ef, 11, Color.TRANSPARENT));
+            image.setClipToOutline(true);
+            LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(-1, 0, 1);
+            tile.addView(image, imageParams);
+            TextView caption = text(photo.name(), 10, 0xff3f4755, false);
+            caption.setMaxLines(1);
+            caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            caption.setPadding(dp(4), dp(4), dp(4), dp(1));
+            tile.addView(caption);
+            PhotoGrid.show(image, photo);
+            image.setOnTouchListener(new PhotoSwipeTouch(image,
+                    () -> startActivity(detail(this, photo.id())),
+                    () -> stageSimilar(group, atRow, photo, scrollYOf(image), horizontalScrollXOf(image))));
+        }
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(142));
+        card.addView(rail, rowParams);
+        if (row == 0) {
+            View spacer = new View(this);
+            card.addView(spacer, new LinearLayout.LayoutParams(1, dp(5)));
+        }
+    }
+
+    private int scrollYOf(View view) {
+        View parent = (View) view.getParent();
+        while (parent != null && !(parent instanceof ScrollView)) {
+            if (!(parent.getParent() instanceof View next)) break;
+            parent = next;
+        }
+        return parent instanceof ScrollView scroll ? scroll.getScrollY() : 0;
+    }
+
+    private int horizontalScrollXOf(View view) {
+        android.view.ViewParent parent = view.getParent();
+        while (parent != null) {
+            if (parent instanceof HorizontalScrollView scroll) return scroll.getScrollX();
+            parent = parent.getParent();
+        }
+        return 0;
+    }
+
+    private void stageSimilar(SimilarGroup group, int row, Photo photo, int scrollY, int scrollX) {
+        int position = group.rows.get(row).indexOf(photo);
+        if (position < 0 || similarBusy) return;
+        similarBusy = true;
+        enableActions(false);
+        run(() -> "MEDIASTORE".equals(photo.kind()) ? stores.media.review(photo.id(), "trash") : null, state -> {
+            group.rows.get(row).remove(photo);
+            group.offsets[row] = scrollX;
+            similarRemoved.add(new SimilarRemoval(group, row, position, photo, scrollY, scrollX, state));
+            status.setText(state == null ? photo.name() + " 已从本次相似组移出，原文件未删除。可撤销。"
+                    : photo.name() + " 已加入待清理；原图仍保留在系统相册。可撤销或到待清理列表复核。");
+            similarBusy = false;
+            enableActions(true);
+            renderSimilarGroups(scrollY);
+        }, error -> {
+            similarBusy = false;
+            enableActions(true);
+            status.setText(errorMessage(error));
+            Toast.makeText(this, errorMessage(error), Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void undoSimilar() {
+        if (similarBusy) return;
+        if (similarRemoved.isEmpty()) {
+            status.setText("本轮还没有上滑整理的照片");
             return;
         }
-        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-        int height = Math.round(276 * getResources().getDisplayMetrics().density);
-        for (Photo photo : photos) {
-            ImageView image = PhotoGrid.largeImage(this);
-            PhotoGrid.show(image, photo);
-            row.addView(image, new android.widget.LinearLayout.LayoutParams(0, height, 1));
-        }
-        new AlertDialog.Builder(this).setTitle("并排查看").setView(row).setPositiveButton("返回", null).show();
+        similarBusy = true;
+        SimilarRemoval item = similarRemoved.get(similarRemoved.size() - 1);
+        enableActions(false);
+        run(() -> { if (item.state() != null) stores.media.undo(item.state()); return true; }, ignored -> {
+            List<Photo> row = item.group().rows.get(item.row());
+            row.add(Math.min(item.position(), row.size()), item.photo());
+            item.group().offsets[item.row()] = item.scrollX();
+            similarRemoved.remove(similarRemoved.size() - 1);
+            similarBusy = false;
+            enableActions(true);
+            status.setText("已撤销上次整理");
+            renderSimilarGroups(item.scrollY());
+        }, error -> {
+            similarBusy = false;
+            enableActions(true);
+            status.setText(errorMessage(error));
+        });
     }
+
+    private TextView text(String value, int size, int color, boolean medium) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (medium) view.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        return view;
+    }
+    private GradientDrawable round(int fill, int radius, int stroke) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(dp(radius));
+        if (stroke != Color.TRANSPARENT) drawable.setStroke(dp(1), stroke);
+        return drawable;
+    }
+
+    private static final class SimilarGroup {
+        final List<List<Photo>> rows = List.of(new ArrayList<>(), new ArrayList<>());
+        final int[] offsets = new int[2];
+        SimilarGroup(List<Photo> photos) {
+            for (int i = 0; i < photos.size(); i++) rows.get(i % 2).add(photos.get(i));
+        }
+        int count() { return rows.get(0).size() + rows.get(1).size(); }
+        boolean allEmpty() { return count() == 0; }
+        List<Photo> all() { List<Photo> photos = new ArrayList<>(rows.get(0)); photos.addAll(rows.get(1)); return photos; }
+    }
+    private record SimilarRemoval(SimilarGroup group, int row, int position, Photo photo, int scrollY, int scrollX,
+                                 com.memoframe.app.media.MediaLibrary.ReviewState state) {}
 
     private record TrashRows(List<Photo> photos, Map<Long, String> reasons) {}
     private record TrashRequest(long[] ids, android.content.IntentSender sender) {}
 
     private void trash(String outcome) {
         title("待清理");
-        actions.removeAllViews();
+        clearActions();
         run(() -> {
             List<Photo> queued = stores.media.queued();
             Map<Long, String> reasons = new LinkedHashMap<>();

@@ -1,0 +1,14 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/sheet" android:scrollbars="none">
+    <LinearLayout android:id="@+id/choice_list" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:paddingHorizontal="18dp"
+        android:paddingTop="14dp" android:paddingBottom="26dp" android:orientation="vertical">
+        <TextView android:id="@+id/choice_title" style="@style/PageHeading" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingHorizontal="14dp" android:paddingVertical="15dp"
+            android:textSize="21sp" />
+        <TextView android:id="@+id/choice_note" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="14dp" android:paddingBottom="18dp" android:lineSpacingExtra="5dp"
+            android:textColor="@color/muted" android:textSize="14sp" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

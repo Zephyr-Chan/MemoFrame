@@ -1,5 +1,7 @@
 package com.memoframe.app.ui;
 
+import static com.memoframe.app.ui.ScreenTasks.errorMessage;
+
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
@@ -8,7 +10,7 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.Button;
+import android.view.MenuItem;
 import android.widget.SeekBar;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
@@ -26,7 +28,6 @@ import com.memoframe.app.revisit.RevisitStore.Alignment;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.List;
 
 public final class RevisitActivity extends ToolActivity {
     private final androidx.activity.result.ActivityResultLauncher<String> askCamera = registerForActivityResult(
@@ -42,7 +43,7 @@ public final class RevisitActivity extends ToolActivity {
     private AlignmentView aligned;
     private PreviewView previewView;
     private ImageCapture camera;
-    private Button shutter;
+    private MenuItem shutter;
     private ProcessCameraProvider provider;
     private Alignment restored = Alignment.original();
     private int slider = 45;
@@ -106,7 +107,7 @@ public final class RevisitActivity extends ToolActivity {
             first = bitmap;
             aligned.images(first, null);
         });
-        slider("参考图透明度", slider, value -> aligned.opacity(value / 100f));
+        slider("参考图透明度", value -> aligned.opacity(value / 100f));
         action("切换构图网格", aligned::toggleGrid);
         shutter = action("开启相机", () -> askCamera.launch(Manifest.permission.CAMERA));
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera();
@@ -114,7 +115,7 @@ public final class RevisitActivity extends ToolActivity {
 
     private void bindCamera() {
         shutter.setEnabled(false);
-        shutter.setText("正在开启相机…");
+        shutter.setTitle("正在开启相机…");
         var pending = ProcessCameraProvider.getInstance(this);
         pending.addListener(() -> {
             if (isFinishing() || isDestroyed()) return;
@@ -124,13 +125,13 @@ public final class RevisitActivity extends ToolActivity {
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
                 camera = new ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build();
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, camera);
-                shutter.setText("拍摄");
-                shutter.setOnClickListener(v -> takePhoto());
+                shutter.setTitle("拍摄");
+                shutter.setOnMenuItemClickListener(item -> { takePhoto(); return true; });
                 shutter.setEnabled(true);
             } catch (Exception unavailable) {
                 status.setText("相机暂不可用，请检查设备和相机权限");
-                shutter.setText("重试开启相机");
-                shutter.setOnClickListener(v -> bindCamera());
+                shutter.setTitle("重试开启相机");
+                shutter.setOnMenuItemClickListener(item -> { bindCamera(); return true; });
                 shutter.setEnabled(true);
             }
         }, ContextCompat.getMainExecutor(this));
@@ -205,7 +206,7 @@ public final class RevisitActivity extends ToolActivity {
         aligned.images(first, second);
         aligned.align(initial);
         content(aligned);
-        slider("今昔对比分割线", slider, value -> aligned.split(value / 100f));
+        slider("今昔对比分割线", value -> aligned.split(value / 100f));
         aligned.split(slider / 100f);
         action("重置手动对齐", () -> aligned.align(Alignment.original()));
     }
@@ -256,18 +257,24 @@ public final class RevisitActivity extends ToolActivity {
         return PhotoBitmaps.decode(getContentResolver(), photo.uri(getFilesDir()), 1600);
     }
 
-    private void slider(String description, int start, java.util.function.IntConsumer changed) {
-        SeekBar seek = new SeekBar(this);
-        seek.setContentDescription(description);
-        seek.setMinimumHeight(Math.round(48 * getResources().getDisplayMetrics().density));
-        seek.setMax(100);
-        seek.setProgress(start);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) { slider = value; changed.accept(value); }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
+    private void slider(String description, java.util.function.IntConsumer changed) {
+        action(description, () -> {
+            SeekBar seek = new SeekBar(this);
+            seek.setContentDescription(description);
+            seek.setPadding(28, 24, 28, 24);
+            seek.setMax(100);
+            seek.setProgress(slider);
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                    slider = value;
+                    changed.accept(value);
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar) {}
+                @Override public void onStopTrackingTouch(SeekBar bar) {}
+            });
+            new AlertDialog.Builder(this).setTitle(description).setView(seek)
+                    .setPositiveButton("完成", null).show();
         });
-        actions.addView(seek);
     }
 
     private static void discard(File file) {

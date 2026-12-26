@@ -33,6 +33,52 @@ public final class MemoryStore {
                 + " OR tags LIKE ? ESCAPE '\\' ORDER BY start_at DESC,id DESC", like, like);
     }
 
+    public record Card(MemoryEvent event, Photo cover, int count, List<Photo> previews, String place) {}
+
+    public List<Card> cards(String search) {
+        String term = search.trim();
+        List<Card> cards = new ArrayList<>();
+        try (Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT e.id AS event_id,e.title,e.description,e.tags,e.start_at,e.end_at,e.cover_asset_id,e.hidden,"
+                + " (SELECT count(*) FROM event_asset ea WHERE ea.event_id=e.id),a.*,"
+                + " (SELECT label FROM photo_place WHERE asset_id=e.cover_asset_id) AS place_label"
+                + " FROM memory_event e LEFT JOIN media_asset a ON a.id=e.cover_asset_id"
+                + " WHERE e.hidden=0 AND (instr(lower(e.title),lower(?))>0 OR instr(lower(e.tags),lower(?))>0"
+                + " OR instr(lower(e.description),lower(?))>0)"
+                + " ORDER BY e.start_at DESC,e.id DESC", new String[]{term, term, term})) {
+            while (c.moveToNext()) {
+                Photo cover = c.isNull(c.getColumnIndexOrThrow("id")) ? null : Photo.read(c);
+                cards.add(new Card(MemoryEvent.read(c), cover, c.getInt(8), List.of(),
+                        c.isNull(c.getColumnIndexOrThrow("place_label")) ? "" : c.getString(c.getColumnIndexOrThrow("place_label"))));
+            }
+        }
+        // Fetch at most three previews per event in batches for the timeline.
+        for (int start = 0; start < cards.size(); start += 200) {
+            int end = Math.min(cards.size(), start + 200);
+            String marks = String.join(",", java.util.Collections.nCopies(end - start, "?"));
+            String[] ids = new String[end - start];
+            for (int i = start; i < end; i++) ids[i - start] = id(cards.get(i).event().id());
+            var previews = new java.util.HashMap<Long, List<Photo>>();
+            String sql = "SELECT a.*,ranked.event_id AS preview_event FROM (SELECT ea.event_id,ea.asset_id,"
+                    + " row_number() OVER (PARTITION BY ea.event_id ORDER BY ea.sort_order,ea.asset_id) AS position"
+                    + " FROM event_asset ea JOIN media_asset a ON a.id=ea.asset_id WHERE ea.event_id IN (" + marks + ")"
+                    + " AND " + MediaLibrary.VISIBLE + ") ranked JOIN media_asset a ON a.id=ranked.asset_id WHERE ranked.position<=3"
+                    + " ORDER BY ranked.event_id,ranked.position";
+            try (Cursor c = db.getReadableDatabase().rawQuery(sql, ids)) {
+                while (c.moveToNext()) {
+                    long event = c.getLong(c.getColumnIndexOrThrow("preview_event"));
+                    previews.computeIfAbsent(event, ignored -> new ArrayList<>()).add(Photo.read(c));
+                }
+            }
+            for (int i = start; i < end; i++) {
+                Card card = cards.get(i);
+                cards.set(i, new Card(card.event(), card.cover(), card.count(),
+                        List.copyOf(previews.getOrDefault(card.event().id(), List.of())), card.place()));
+            }
+        }
+        return cards;
+    }
+
     public MemoryEvent get(long event) {
         List<MemoryEvent> rows = events("SELECT " + COLUMNS + " FROM memory_event WHERE id=?", id(event));
         if (rows.isEmpty()) throw new IllegalArgumentException("此记忆事件已不存在");

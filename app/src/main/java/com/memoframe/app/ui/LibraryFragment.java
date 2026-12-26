@@ -1,14 +1,19 @@
 package com.memoframe.app.ui;
 
-import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.app.Activity;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.Parcelable;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
+import android.widget.SearchView;
+import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -20,34 +25,68 @@ import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
 import com.memoframe.app.media.DemoMedia;
 import com.memoframe.app.media.MediaLibrary;
+import com.memoframe.app.media.Photo;
 import com.memoframe.app.media.PhotoAccess;
+import com.memoframe.app.media.SmartAlbum;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.json.JSONArray;
 
 public final class LibraryFragment extends Fragment {
     private final ActivityResultLauncher<String[]> permissions =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> reload(true));
     private final ActivityResultLauncher<PickVisualMediaRequest> picker =
             registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(50), uris -> {
-                if (!uris.isEmpty()) task(() -> this.stores.media.importPicked(uris), count -> {
-                    if (count > 0) {
-                        filter = "";
-                        date = null;
-                    }
-                    reload(false);
+                if (!uris.isEmpty()) ScreenTasks.run(this, () -> this.stores.media.importPicked(uris), count -> {
+                    if (count > 0) clearFilters();
+                    else reload(false);
                 }, this::error);
             });
+    private int loaded = MediaLibrary.PAGE_SIZE;
+    private long focusAfterReturn = -1;
+    private long openedId = -1;
+    private final ActivityResultLauncher<Intent> viewer = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent answer = result.getData();
+                if (result.getResultCode() != Activity.RESULT_OK || answer == null) return;
+                long id = answer.getLongExtra("photo", -1);
+                if (id == openedId || id < 0) return;
+                focusAfterReturn = id;
+                loaded = Math.max(loaded, answer.getIntExtra("index", 0) + MediaLibrary.PAGE_SIZE);
+                if (isResumed() && getView() != null) reload(false);
+            });
+    private final ActivityResultLauncher<Intent> calendar = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) return;
+                String value = result.getData().getStringExtra("date");
+                if (value == null) return;
+                try { date = LocalDate.parse(value); }
+                catch (java.time.DateTimeException invalid) { return; }
+                if (getView() != null) changeFilter();
+            });
     private Stores stores;
-    private PhotoGrid adapter;
+    private LibraryGrid adapter;
+    private RecyclerView grid;
+    private SearchView search;
+    private final List<Long> selected = new ArrayList<>();
+    private final OnBackPressedCallback exitSelection = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { clearSelection(); }
+    };
+    private final Runnable searchLater = this::changeFilter;
+    private String query = "";
+    private final int[] tabs = {R.id.library_all, R.id.library_starred, R.id.library_pending, R.id.library_samples};
+    private final String[] filters = {"", "favorites", "unreviewed", DemoMedia.FILTER};
     private TextView status;
     private Button scan, filterButton, emptyAction;
     private View emptyPanel;
     private CancellationSignal signal;
     private String filter = "";
     private LocalDate date;
-    private boolean loading, more;
+    private boolean loading, more, deferredReload;
+    private boolean forceScan;
+    private Parcelable scrollState;
     private int generation;
 
     public LibraryFragment() { super(R.layout.fragment_library); }
@@ -66,6 +105,11 @@ public final class LibraryFragment extends Fragment {
         if (initial != null) {
             filter = initial.getString("filter", "");
             if (initial.containsKey("date")) date = LocalDate.parse(initial.getString("date"));
+            query = initial.getString("query", "");
+            loaded = initial.getInt("loaded", MediaLibrary.PAGE_SIZE);
+            openedId = initial.getLong("opened", -1);
+            long[] ids = initial.getLongArray("selection");
+            if (ids != null) { selected.clear(); for (long id : ids) if (!selected.contains(id)) selected.add(id); }
         }
         status = root.findViewById(R.id.status);
         scan = root.findViewById(R.id.scan);
@@ -77,27 +121,97 @@ public final class LibraryFragment extends Fragment {
                 signal.cancel();
                 return;
             }
+            forceScan = true;
             stores.preferences.edit().putBoolean("scan_enabled", true).apply();
             if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.NONE) permissions.launch(PhotoAccess.permissions());
             else reload(true);
         });
         root.findViewById(R.id.import_photos).setOnClickListener(v -> picker.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()));
-        filterButton.setOnClickListener(v -> filters());
+        search = root.findViewById(R.id.library_search);
+        SearchStyle.apply(search);
+        search.setQuery(query, false);
+        search.clearFocus();
+        search.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            @Override public boolean onQueryTextSubmit(String text) {
+                search.clearFocus();
+                changeFilter();
+                return true;
+            }
+            @Override public boolean onQueryTextChange(String text) {
+                query = text;
+                search.removeCallbacks(searchLater);
+                search.postDelayed(searchLater, 220);
+                return true;
+            }
+        });
+        for (int i = 0; i < tabs.length; i++) {
+            String value = filters[i];
+            root.findViewById(tabs[i]).setOnClickListener(v -> {
+                filter = value;
+                if (value.isEmpty()) date = null;
+                changeFilter();
+            });
+        }
+        filterButton.setOnClickListener(v -> pickDate());
+        root.findViewById(R.id.album_filter).setOnClickListener(v -> chooseAlbum());
+        root.findViewById(R.id.smart_albums).setOnClickListener(v -> albums());
         root.findViewById(R.id.media_tools).setOnClickListener(v -> tools());
-        RecyclerView grid = root.findViewById(R.id.grid);
-        int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 3;
-        adapter = new PhotoGrid(grid, columns, photo -> startActivity(MediaActivity.detail(requireContext(), photo.id())),
-                photo -> (photo.favorite() ? "★ " : "") + (photo.privatePath() != null && photo.privatePath().startsWith(DemoMedia.FOLDER)
-                        ? photo.name().replaceFirst("^演示 · ", "") : photo.date()));
+        grid = root.findViewById(R.id.grid);
+        int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2;
+        adapter = new LibraryGrid(grid, columns, selected, this::openPhoto, this::toggle);
+        root.findViewById(R.id.selection_compare).setOnClickListener(v -> {
+            if (selected.size() == 2) startActivity(CompareActivity.open(requireContext(), ids()));
+        });
+        root.findViewById(R.id.selection_share).setOnClickListener(v -> {
+            if (selected.size() > 100) {
+                Toast.makeText(requireContext(), "一次最多分享 100 张照片", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            long[] chosen = ids();
+            ScreenTasks.run(this, () -> stores.media.selection(chosen), photos -> PhotoShare.choose(requireContext(), photos), this::error);
+        });
+        root.findViewById(R.id.selection_trash).setOnClickListener(v -> queueSelected());
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), exitSelection);
+        root.findViewById(R.id.selection_cancel).setOnClickListener(v -> clearSelection());
+        root.findViewById(R.id.selection_attach).setOnClickListener(v -> {
+            startActivity(MemoryActivity.open(requireContext(), "attach", -1).putExtra("selection", ids()));
+            clearSelection();
+        });
+        root.findViewById(R.id.selection_story).setOnClickListener(v -> {
+            if (selected.size() > 6) {
+                Toast.makeText(requireContext(), R.string.selection_too_many, Toast.LENGTH_LONG).show();
+                return;
+            }
+            startActivity(StoryActivity.create(requireContext(), 0).putExtra("selection", ids()));
+            clearSelection();
+        });
+        root.findViewById(R.id.selection_star).setOnClickListener(v -> {
+            long[] ids = ids();
+            boolean star = !adapter.allStarred();
+            v.setEnabled(false);
+            ScreenTasks.run(this, () -> { stores.media.favoriteAll(ids, star); return star; }, ignored -> {
+                v.setEnabled(true);
+                clearSelection();
+                reload(false);
+            }, issue -> { v.setEnabled(true); error(issue); });
+        });
+        updateSelection();
+        updateFilters();
+        grid.setItemAnimator(null);
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView list, int dx, int dy) {
                 var manager = (GridLayoutManager) list.getLayoutManager();
                 if (dy > 0 && more && !loading && manager.findLastVisibleItemPosition() >= adapter.getItemCount() - 9) {
-                    load(false, adapter.getItemCount());
+                    load(false, adapter.photoCount());
                 }
             }
         });
+    }
+
+    @Override public void onPause() {
+        if (adapter != null && grid != null && adapter.photoCount() > 0) scrollState = grid.getLayoutManager().onSaveInstanceState();
+        super.onPause();
     }
 
     @Override public void onResume() {
@@ -109,17 +223,32 @@ public final class LibraryFragment extends Fragment {
     @Override public void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString("filter", filter);
+        state.putString("query", query);
+        state.putInt("loaded", loaded);
+        state.putLong("opened", openedId);
+        state.putLongArray("selection", ids());
         if (date != null) state.putString("date", date.toString());
     }
 
     @Override public void onDestroyView() {
+        if (search != null) search.removeCallbacks(searchLater);
         if (signal != null) signal.cancel();
         signal = null;
+        loading = false;
+        deferredReload = false;
+        exitSelection.setEnabled(false);
         generation++;
+        if (grid != null) { grid.clearOnScrollListeners(); grid.setAdapter(null); }
         super.onDestroyView();
     }
 
     private void reload(boolean refresh) {
+        if (signal != null && !refresh) {
+            // Let the permission scan finish before showing results for new filters.
+            deferredReload = true;
+            return;
+        }
+        deferredReload = false;
         if (signal != null) signal.cancel();
         load(refresh, 0);
     }
@@ -128,6 +257,11 @@ public final class LibraryFragment extends Fragment {
         int request = ++generation;
         String nextFilter = filter;
         LocalDate nextDate = date;
+        String nextQuery = query;
+        int limit = offset == 0 ? loaded : MediaLibrary.PAGE_SIZE;
+        boolean doIndexRefresh = refresh && (forceScan || stores.index.photosDue());
+        boolean forceIndexRefresh = refresh && forceScan;
+        if (refresh) forceScan = false;
         View root = getView();
         if (root == null) return;
         var pending = new CancellationSignal();
@@ -136,40 +270,55 @@ public final class LibraryFragment extends Fragment {
         if (offset == 0) emptyPanel.setVisibility(View.GONE);
         scan.setText(refresh ? "取消扫描" : getString(R.string.scan));
         if (refresh) status.setText("正在检查照片权限和索引…");
-        task(() -> {
+        ScreenTasks.run(this, () -> {
             if (refresh) {
-                stores.media.checkPickerAccess();
-                if (PhotoAccess.scope(stores.app) == PhotoAccess.Scope.NONE || stores.preferences.getBoolean("scan_enabled", false)) {
-                    stores.media.scan(pending, count -> root.post(() -> {
-                        if (request == generation) status.setText("已扫描 " + count + " 张");
-                    }));
-                }
+                stores.index.photos(pending, count -> root.post(() -> {
+                    if (doIndexRefresh) {
+                        if (request == generation) status.setText(getString(R.string.scan_progress, count));
+                    }
+                }), forceIndexRefresh);
             }
-            return stores.media.page(nextFilter, nextDate, offset);
+            return stores.media.page(nextFilter, nextDate, nextQuery, offset, limit);
         }, page -> {
             if (request != generation) return;
             finishLoad();
-            if (offset == 0) adapter.replace(page);
-            else adapter.append(page);
-            more = page.size() == MediaLibrary.PAGE_SIZE;
+            if (deferredReload) {
+                reload(false);
+                return;
+            }
+            if (offset == 0) {
+                if (!selected.isEmpty()) selected.retainAll(page.stream().map(Photo::id).collect(Collectors.toSet()));
+                adapter.replace(page);
+                if (scrollState != null) grid.getLayoutManager().onRestoreInstanceState(scrollState);
+                scrollState = null;
+                if (focusAfterReturn > 0) {
+                    int position = adapter.positionOf(focusAfterReturn);
+                    focusAfterReturn = -1;
+                    if (position >= 0) androidx.core.view.OneShotPreDrawListener.add(grid, () -> {
+                        if (getView() != root || generation != request) return;
+                        var manager = (GridLayoutManager) grid.getLayoutManager();
+                        if (position < manager.findFirstVisibleItemPosition() || position > manager.findLastVisibleItemPosition())
+                            manager.scrollToPositionWithOffset(position, grid.getHeight() / 3);
+                    });
+                }
+                updateSelection();
+            } else adapter.append(page);
+            more = page.size() == limit;
+            loaded = Math.max(MediaLibrary.PAGE_SIZE, adapter.photoCount());
             int scope = switch (PhotoAccess.scope(requireContext())) {
                 case FULL -> R.string.access_full;
                 case SELECTED -> R.string.access_partial;
                 case NONE -> R.string.access_none;
             };
             if (DemoMedia.FILTER.equals(nextFilter)) {
-                status.setText(getString(R.string.demo_scope, adapter.getItemCount()));
-            } else status.setText(scope);
-            filterButton.setText(nextDate != null ? nextDate.toString() : switch (nextFilter) {
-                case "favorites" -> "珍藏";
-                case DemoMedia.FILTER -> getString(R.string.sort_demo);
-                default -> getString(R.string.filter);
-            });
+                status.setText(getString(R.string.selection_hint, getString(R.string.demo_scope, adapter.photoCount())));
+            } else status.setText(getString(R.string.selection_hint, getString(scope)));
             if (adapter.getItemCount() == 0) showEmpty(root);
         }, error -> {
             if (request != generation) return;
             finishLoad();
-            error(error);
+            if (deferredReload) { reload(false); return; }
+            if (!(error instanceof android.os.OperationCanceledException)) error(error);
         });
     }
 
@@ -180,28 +329,25 @@ public final class LibraryFragment extends Fragment {
     }
 
     private void showEmpty(View root) {
-        boolean filtered = date != null || "favorites".equals(filter);
+        boolean filtered = date != null || !query.trim().isEmpty() || (!filter.isEmpty() && !DemoMedia.FILTER.equals(filter));
         ((TextView) root.findViewById(R.id.library_empty_title)).setText(filtered ? R.string.filter_empty : R.string.library_empty);
         ((TextView) root.findViewById(R.id.library_empty_note)).setText(filtered ? R.string.filter_clear_note : R.string.demo_detail);
         emptyPanel.setVisibility(View.VISIBLE);
         emptyAction.setEnabled(true);
         emptyAction.setText(filtered ? R.string.filter_clear : R.string.demo_load);
         emptyAction.setOnClickListener(v -> {
-            if (filtered) {
-                filter = "";
-                date = null;
-                reload(false);
-            } else loadDemo();
+            if (filtered) clearFilters();
+            else loadDemo();
         });
     }
 
     private void loadDemo() {
         emptyAction.setEnabled(false);
         emptyAction.setText(R.string.demo_loading);
-        task(() -> stores.demo.load(LocalDate.now()), count -> {
+        ScreenTasks.run(this, () -> stores.demo.load(LocalDate.now()), count -> {
             filter = DemoMedia.FILTER;
             date = null;
-            reload(false);
+            changeFilter();
         }, issue -> {
             emptyAction.setEnabled(true);
             emptyAction.setText(R.string.demo_load);
@@ -209,54 +355,252 @@ public final class LibraryFragment extends Fragment {
         });
     }
 
-    private void filters() {
-        new AlertDialog.Builder(requireContext()).setTitle("筛选影像")
-                .setItems(new String[]{"全部照片", "珍藏", "指定日期", getString(R.string.sort_demo)}, (dialog, which) -> {
-                    if (which == 2) {
-                        LocalDate initial = date == null ? LocalDate.now() : date;
-                        new DatePickerDialog(requireContext(), (view, year, month, day) -> {
-                            date = LocalDate.of(year, month + 1, day);
-                            filter = "";
-                            reload(false);
-                        }, initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
-                    } else {
-                        filter = switch (which) {
-                            case 1 -> "favorites";
-                            case 3 -> DemoMedia.FILTER;
-                            default -> "";
-                        };
-                        date = null;
-                        reload(false);
-                    }
-                }).show();
+    private void clearFilters() {
+        filter = "";
+        date = null;
+        search.setQuery("", false);
+        query = "";
+        changeFilter();
+    }
+
+    private void pickDate() {
+        if (date != null) {
+            ChoiceSheet.show(requireContext(), "日期筛选", new String[]{"更改日期", "清除日期"}, 0, choice -> {
+                if (choice == 1) { date = null; changeFilter(); }
+                else openCalendar();
+            });
+        } else openCalendar();
+    }
+
+    private void openCalendar() {
+        Intent intent = new Intent(requireContext(), CalendarActivity.class).putExtra("pick", true)
+                .putExtra("filter", filter).putExtra("query", query);
+        if (date != null) intent.putExtra("selected_date", date.toString());
+        calendar.launch(intent);
+    }
+
+    private void albums() {
+        var prefs = requireContext().getSharedPreferences("smart_albums", android.content.Context.MODE_PRIVATE);
+        String[] names = prefs.getAll().keySet().stream().sorted().toArray(String[]::new);
+        var menu = new AlertDialog.Builder(requireContext()).setTitle(R.string.smart_albums)
+                .setNeutralButton("保存当前筛选", (d, i) -> saveAlbum(prefs)).setNegativeButton("关闭", null);
+        if (names.length == 0) {
+            menu.setMessage("先在影像库搜索或筛选，再保存条件。每次打开相册都会重新查找匹配的照片。");
+        } else {
+            menu.setItems(names, (d, i) -> {
+                try {
+                    SmartAlbum rule = SmartAlbum.read(prefs, names[i]);
+                    filter = rule.filter();
+                    date = rule.date();
+                    query = rule.query();
+                    search.setQuery(query, false);
+                    search.clearFocus();
+                    changeFilter();
+                } catch (IllegalArgumentException issue) { error(issue); }
+            });
+            menu.setPositiveButton("管理", (d, i) -> new AlertDialog.Builder(requireContext()).setTitle("移除智能相册")
+                    .setItems(names, (dialog, index) -> new AlertDialog.Builder(requireContext())
+                            .setTitle("移除「" + names[index] + "」？").setMessage("只移除筛选条件，所有照片都会保留。")
+                            .setNegativeButton("取消", null).setPositiveButton("移除", (confirm, which) ->
+                                    prefs.edit().remove(names[index]).apply()).show()).show());
+        }
+        menu.show();
+    }
+
+    private void saveAlbum(android.content.SharedPreferences prefs) {
+        SmartAlbum album = new SmartAlbum(filter, date, query.trim());
+        EditText input = new EditText(requireContext());
+        input.setSingleLine();
+        input.setHint("相册名称");
+        input.setText(album.query());
+        AlertDialog dialog = new AlertDialog.Builder(requireContext()).setTitle("保存为智能相册")
+                .setMessage("只保存当前搜索词、分类和日期，不会复制照片。").setView(input)
+                .setPositiveButton("保存", null).setNegativeButton("取消", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                album.save(prefs, input.getText().toString());
+                dialog.dismiss();
+                Toast.makeText(requireContext(), "智能相册已保存", Toast.LENGTH_SHORT).show();
+            } catch (IllegalArgumentException issue) { input.setError(issue.getMessage()); }
+        }));
+        dialog.show();
+    }
+
+    private void changeFilter() {
+        if (getView() == null || grid == null || adapter == null) return;
+        search.removeCallbacks(searchLater);
+        loaded = MediaLibrary.PAGE_SIZE;
+        scrollState = null;
+        updateFilters();
+        grid.scrollToPosition(0);
+        reload(false);
+    }
+
+    private void updateFilters() {
+        for (int i = 0; i < tabs.length; i++) requireView().findViewById(tabs[i]).setSelected(filters[i].equals(filter));
+        filterButton.setSelected(date != null);
+        filterButton.setText(date == null ? getString(R.string.library_date) : date + " ×");
+        View album = requireView().findViewById(R.id.album_filter);
+        boolean activeAlbum = filter.startsWith("album:") || "screenshots".equals(filter);
+        album.setSelected(activeAlbum);
+        Button chip = (Button) album;
+        chip.setMaxWidth(Math.round(160 * getResources().getDisplayMetrics().density));
+        chip.setSingleLine(true);
+        chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        chip.setText("screenshots".equals(filter) ? "截图 ×"
+                : filter.startsWith("album:in:") ? "含 " + selectedAlbumNames().size() + " 个来源 ×"
+                : filter.startsWith("album:out:") ? "排除 " + selectedAlbumNames().size() + " 个来源 ×"
+                : filter.startsWith("album:not:") ? "排除 " + filter.substring("album:not:".length()) + " ×"
+                : filter.startsWith("album:") ? filter.substring("album:".length()) + " ×" : "按相簿");
+    }
+
+    private long[] ids() { return selected.stream().mapToLong(Long::longValue).toArray(); }
+
+    private void openPhoto(Photo photo) {
+        if (search.hasFocus()) search.clearFocus();
+        openedId = photo.id();
+        Intent intent = new Intent(requireContext(), GalleryActivity.class).putExtra("photo", openedId)
+                .putExtra("query", query).putExtra("filter", filter);
+        if (date != null) intent.putExtra("date", date.toString());
+        viewer.launch(intent);
+    }
+
+    private void toggle(Photo photo) {
+        if (search.hasFocus()) search.clearFocus();
+        if (loading) return;
+        if (!selected.remove(Long.valueOf(photo.id()))) selected.add(photo.id());
+        updateSelection();
+    }
+
+    private void clearSelection() {
+        selected.clear();
+        updateSelection();
+    }
+
+    private void updateSelection() {
+        boolean active = !selected.isEmpty();
+        exitSelection.setEnabled(active);
+        View root = requireView();
+        root.findViewById(R.id.library_header).setVisibility(active ? View.GONE : View.VISIBLE);
+        root.findViewById(R.id.library_selection).setVisibility(active ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.selection_actions).setVisibility(active ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.selection_compare).setVisibility(selected.size() == 2 ? View.VISIBLE : View.GONE);
+        status.setVisibility(active ? View.GONE : View.VISIBLE);
+        ((TextView) root.findViewById(R.id.selection_count)).setText(getString(R.string.selection_count, selected.size()));
+        ((Button) root.findViewById(R.id.selection_star)).setText(active && adapter.allStarred()
+                ? R.string.selection_unstar : R.string.library_favorites);
+        adapter.selectionChanged();
     }
 
     private void tools() {
-        String[] modes = {"review", "similar", "trash"};
-        new AlertDialog.Builder(requireContext()).setTitle("整理影像")
-                .setItems(new String[]{"滑动整理", "相似建议", "待清理", "重选相册访问范围"}, (dialog, which) -> {
-                    if (which == 3) {
+        ChoiceSheet.show(requireContext(), "整理影像",
+                new String[]{"导入照片", "扫描相册", "按相簿浏览", "滑动回顾", "相似建议", "待清理", "重选相册访问范围"}, -1, which -> {
+                    if (which == 0) {
+                        picker.launch(new PickVisualMediaRequest.Builder()
+                                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build());
+                    } else if (which == 1) {
+                        forceScan = true;
+                        stores.preferences.edit().putBoolean("scan_enabled", true).apply();
+                        if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.NONE) permissions.launch(PhotoAccess.permissions());
+                        else reload(true);
+                    } else if (which == 2) {
+                        chooseAlbum();
+                    } else if (which == 6) {
+                        forceScan = true;
                         stores.preferences.edit().putBoolean("scan_enabled", true).apply();
                         if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.FULL) {
                             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                     Uri.fromParts("package", requireContext().getPackageName(), null)));
                         } else permissions.launch(PhotoAccess.permissions());
-                    } else startActivity(MediaActivity.open(requireContext(), modes[which]));
-                }).show();
+                    } else {
+                        int mode = which - 3;
+                        Intent intent = mode == 0 ? RecallActivity.open(requireContext(), "filtered")
+                                : MediaActivity.open(requireContext(), mode == 1 ? "similar" : "trash");
+                        if (mode == 0) {
+                            intent.putExtra("filter", filter).putExtra("query", query);
+                            if (date != null) intent.putExtra("date", date.toString());
+                        }
+                        startActivity(intent);
+                    }
+                });
     }
 
-    private <T> void task(Callable<T> work, Consumer<T> done, Consumer<Exception> failed) {
-        View view = getView();
-        if (view == null) return;
-        stores.io.execute(() -> {
-            try {
-                T result = work.call();
-                view.post(() -> { if (getView() == view) done.accept(result); });
-            } catch (Exception error) {
-                view.post(() -> { if (getView() == view) failed.accept(error); });
+    private void chooseAlbum() {
+        ScreenTasks.run(this, () -> stores.media.albumSummary(), albums -> {
+            String[] choices = new String[albums.size() + 1];
+            choices[0] = "截图 / 截屏";
+            for (int i = 0; i < albums.size(); i++) {
+                MediaLibrary.Album album = albums.get(i);
+                choices[i + 1] = album.name() + " · " + album.count() + " 张 · "
+                        + android.text.format.Formatter.formatFileSize(requireContext(), album.bytes());
             }
-        });
+            boolean[] checked = new boolean[choices.length];
+            for (String name : selectedAlbumNames()) {
+                if ("@screenshots".equals(name)) checked[0] = true;
+                else for (int i = 0; i < albums.size(); i++) if (albums.get(i).name().equals(name)) checked[i + 1] = true;
+            }
+            new AlertDialog.Builder(requireContext()).setTitle("选择相簿来源")
+                    .setMessage("从系统媒体库按相簿名称筛选，例如微信、QQ、截图等。可同时选择多项。")
+                    .setMultiChoiceItems(choices, checked, (dialog, which, selected) -> checked[which] = selected)
+                    .setPositiveButton("只看所选", (dialog, which) -> applyAlbumFilter(checked, albums, false))
+                    .setNeutralButton("排除所选", (dialog, which) -> applyAlbumFilter(checked, albums, true))
+                    .setNegativeButton("全部相簿", (dialog, which) -> {
+                        if (filter.startsWith("album:") || "screenshots".equals(filter)) filter = "";
+                        changeFilter();
+                    }).show();
+        }, this::error);
     }
 
-    private void error(Exception error) { status.setText(ToolActivity.errorMessage(error)); }
+    private void applyAlbumFilter(boolean[] checked, List<MediaLibrary.Album> albums, boolean exclude) {
+        JSONArray selected = new JSONArray();
+        if (checked.length > 0 && checked[0]) selected.put("@screenshots");
+        for (int i = 0; i < albums.size(); i++) if (checked[i + 1]) selected.put(albums.get(i).name());
+        if (selected.length() == 0) {
+            Toast.makeText(requireContext(), "先选择至少一个相簿或来源", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        filter = "album:" + (exclude ? "out:" : "in:") + selected;
+        changeFilter();
+    }
+
+    private java.util.Set<String> selectedAlbumNames() {
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        if ("screenshots".equals(filter)) names.add("@screenshots");
+        else if (filter.startsWith("album:in:") || filter.startsWith("album:out:")) {
+            String payload = filter.substring(filter.startsWith("album:out:") ? "album:out:".length() : "album:in:".length());
+            try {
+                JSONArray saved = new JSONArray(payload);
+                for (int i = 0; i < saved.length(); i++) names.add(saved.optString(i));
+            } catch (org.json.JSONException ignored) { }
+        } else if (filter.startsWith("album:not:")) names.add(filter.substring("album:not:".length()));
+        else if (filter.startsWith("album:")) names.add(filter.substring("album:".length()));
+        return names;
+    }
+
+    private void queueSelected() {
+        long[] chosen = ids();
+        if (chosen.length == 0) return;
+        if (chosen.length > 100) {
+            Toast.makeText(requireContext(), "一次最多处理 100 张，请分批选择", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(requireContext()).setTitle("将选中照片加入待清理？")
+                .setMessage(chosen.length + " 张系统相册照片将先进入待清理列表，接下来仍需 Android 系统确认回收。")
+                .setNegativeButton("取消", null).setPositiveButton("继续", (dialog, which) ->
+                        ScreenTasks.run(this, () -> {
+                            List<Photo> photos = stores.media.selection(chosen);
+                            if (photos.stream().anyMatch(photo -> !"MEDIASTORE".equals(photo.kind())))
+                                throw new IllegalArgumentException("批量回收只支持系统相册照片，请取消选择样片或应用内照片");
+                            stores.media.stageReviewed(chosen);
+                            return chosen;
+                        }, ids -> {
+                            clearSelection();
+                            startActivity(MediaActivity.open(requireContext(), "trash").putExtra("review_ids", ids));
+                        }, this::error)).show();
+    }
+
+    private void error(Exception error) {
+        status.setVisibility(View.VISIBLE);
+        status.setText(ScreenTasks.errorMessage(error));
+    }
 }

@@ -1,5 +1,7 @@
 package com.memoframe.app.ui;
 
+import static com.memoframe.app.ui.ScreenTasks.errorMessage;
+
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -21,7 +23,11 @@ import com.memoframe.app.story.ExportService;
 import com.memoframe.app.story.Story;
 import com.memoframe.app.story.StoryExport;
 import com.memoframe.app.story.StoryRenderer;
+import com.memoframe.app.story.StoryTemplate;
+import com.memoframe.app.story.PosterLayout;
+import com.memoframe.app.story.VisualStyle;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -58,8 +64,8 @@ public final class StoryActivity extends ToolActivity {
             }
         } else {
             title("新建影像故事");
-            status.setText("把照片排成双图对照或时间轴故事。");
-            action("选择模板和照片", this::create);
+            status.setText("先选照片数量模板，再组合海报排版和视觉风格。");
+            action("选择照片模板和排版", this::create);
             if (state == null) create();
         }
     }
@@ -97,20 +103,35 @@ public final class StoryActivity extends ToolActivity {
                     photos -> confirmNew(event, "PAIR", photos));
             return;
         }
-        new AlertDialog.Builder(this).setTitle("选取故事模板")
-                .setItems(new String[]{"双图对照 · 2 张", "时间轴故事 · 1–6 张"}, (dialog, which) -> {
-                    String template = which == 0 ? "PAIR" : "TIMELINE";
-                    if (event > 0) run(() -> stores.memories.photos(event), photos -> {
-                        if (photos.size() < (which == 0 ? 2 : 1)) {
-                            status.setText("这个事件的照片不足，请添加照片或改用时间轴。");
-                        } else confirmNew(event, template, photos);
+        long[] ids = getIntent().getLongArrayExtra("selection");
+        String preset = getIntent().getStringExtra("template");
+        if (preset != null) {
+            pickFor(StoryTemplate.valueOf(preset));
+            return;
+        }
+        StoryTemplate[] options = Arrays.stream(StoryTemplate.values())
+                .filter(t -> ids == null || t.accepts(ids.length)).toArray(StoryTemplate[]::new);
+        new AlertDialog.Builder(this).setTitle(ids == null ? "选择选片数量" : "已选 " + ids.length + " 张 · 调整选片数量")
+                .setItems(Arrays.stream(options).map(StoryTemplate::label).toArray(String[]::new), (dialog, which) -> {
+                    StoryTemplate template = options[which];
+                    if (ids != null) run(() -> stores.media.selection(ids), photos -> confirmNew(0, template.name(), photos));
+                    else if (event > 0) run(() -> stores.memories.photos(event), photos -> {
+                        if (photos.size() < template.min) status.setText("这个事件的照片不足，请添加照片或改用时间轴。");
+                        else confirmNew(event, template.name(), photos);
                     });
-                    else run(() -> stores.memories.selectable(), photos ->
-                            EventDialogs.photos(this, "选择创作照片", photos, which == 0 ? 2 : 6, selected -> {
-                                if (which == 0 && selected.size() != 2) status.setText("双图模板需要两张照片，请重新选择");
-                                else confirmNew(0, template, selected);
-                            }));
+                    else pickFor(template);
                 }).show();
+    }
+
+    private void pickFor(StoryTemplate template) {
+        run(() -> stores.memories.selectable(), photos -> {
+            if (photos.size() < template.min) {
+                status.setText(getString(R.string.story_needs, template.label()));
+                return;
+            }
+            EventDialogs.photos(this, template.label(), photos, template.min, template.max,
+                    selected -> confirmNew(0, template.name(), selected));
+        });
     }
 
     private void confirmNew(long event, String template, List<Photo> photos) {
@@ -136,12 +157,12 @@ public final class StoryActivity extends ToolActivity {
             clearPreview();
             preview = layout.findViewById(R.id.story_preview);
             RecyclerView grid = layout.findViewById(R.id.story_photos);
-            PhotoGrid gridAdapter = new PhotoGrid(grid, saved.items().size() > 3 ? 6 : 3,
+            PhotoGrid gridAdapter = new PhotoGrid(grid, Math.max(3, saved.items().size()),
                     photo -> itemMenu(position(photo.id())), photo -> (position(photo.id()) + 1) + " · " + photo.name());
             gridAdapter.replace(saved.items().stream().map(Story.Item::photo).collect(Collectors.toList()));
             enableDrag(grid, gridAdapter);
             content(layout);
-            actions.removeAllViews();
+            clearActions();
             action("编辑故事", this::storyMenu);
             action("导出 / 分享", this::exportMenu);
             showPreview(saved);
@@ -195,8 +216,8 @@ public final class StoryActivity extends ToolActivity {
                     clearPreview();
                     previewBitmap = image;
                     preview.setImageBitmap(image);
-                    status.setText(("PAIR".equals(snapshot.template()) ? "双图对照" : "时间轴故事")
-                            + " · " + snapshot.items().size() + " 张 · 已保存草稿");
+                    status.setText(getString(R.string.story_saved, PosterLayout.valueOf(snapshot.posterLayout()).title,
+                            snapshot.items().size()) + " · " + VisualStyle.valueOf(snapshot.visualStyle()).title);
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
@@ -214,16 +235,38 @@ public final class StoryActivity extends ToolActivity {
 
     private void storyMenu() {
         new AlertDialog.Builder(this).setTitle("编辑故事")
-                .setItems(new String[]{"修改标题", "切换双图 / 时间轴", "增补照片"}, (dialog, which) -> {
+                .setItems(new String[]{"修改标题", "照片数量模板", "海报排版", "视觉风格", "增补照片"}, (dialog, which) -> {
                     if (which == 0) textInput("故事标题", story.title(), 80, null,
                             text -> save(text, story.template(), story.items()));
                     if (which == 1) {
-                        if ("PAIR".equals(story.template())) save(story.title(), "TIMELINE", story.items());
-                        else if (story.items().size() == 2) save(story.title(), "PAIR", story.items());
-                        else status.setText("请先调整为两张照片，再切换到双图");
+                        int count = story.items().size();
+                        if (!"TIMELINE".equals(story.template())) save(story.title(), "TIMELINE", story.items());
+                        else if (count == 2) save(story.title(), "PAIR", story.items());
+                        else if (count == 4) save(story.title(), "GRID4", story.items());
+                        else status.setText("双图选片需要 2 张，四张选片需要 4 张；海报排版可单独选择");
                     }
-                    if (which == 2) add();
+                    if (which == 2) choosePosterLayout();
+                    if (which == 3) chooseVisualStyle();
+                    if (which == 4) add();
                 }).show();
+    }
+
+    private void choosePosterLayout() {
+        PosterLayout[] values = PosterLayout.values();
+        String[] labels = java.util.Arrays.stream(values).map(value -> value.title).toArray(String[]::new);
+        ChoiceSheet.show(this, "海报排版", labels, PosterLayout.valueOf(story.posterLayout()).ordinal(), at -> {
+            Story updated = new Story(id, story.event(), story.title(), story.template(), values[at].name(), story.visualStyle(), story.items());
+            save(updated);
+        });
+    }
+
+    private void chooseVisualStyle() {
+        VisualStyle[] values = VisualStyle.values();
+        String[] labels = java.util.Arrays.stream(values).map(value -> value.title).toArray(String[]::new);
+        ChoiceSheet.show(this, "视觉风格", labels, VisualStyle.valueOf(story.visualStyle()).ordinal(), at -> {
+            Story updated = new Story(id, story.event(), story.title(), story.template(), story.posterLayout(), values[at].name(), story.items());
+            save(updated);
+        });
     }
 
     private void itemMenu(int position) {
@@ -240,7 +283,7 @@ public final class StoryActivity extends ToolActivity {
                 case 4 -> move(position, position - 1);
                 case 5 -> move(position, position + 1);
                 case 6 -> {
-                    if ("PAIR".equals(story.template()) || story.items().size() <= 1) {
+                    if (story.items().size() <= StoryTemplate.valueOf(story.template()).min) {
                         status.setText("请保留模板所需的照片数量");
                         return;
                     }
@@ -282,11 +325,12 @@ public final class StoryActivity extends ToolActivity {
     }
 
     private void add() {
-        if ("PAIR".equals(story.template()) || story.items().size() >= 6) {
+        int max = StoryTemplate.valueOf(story.template()).max;
+        if (story.items().size() >= max) {
             status.setText("当前模板的照片槽位已满");
             return;
         }
-        selectNew(6 - story.items().size(), photos -> {
+        selectNew(max - story.items().size(), photos -> {
             List<Story.Item> items = new ArrayList<>(story.items());
             for (Photo photo : photos) items.add(asItem(photo));
             save(story.title(), story.template(), items);
@@ -313,9 +357,14 @@ public final class StoryActivity extends ToolActivity {
 
     private void save(String name, String template, List<Story.Item> items) {
         if (saving || exporting) return;
+        Story updated = new Story(id, story.event(), name, template, story.posterLayout(), story.visualStyle(), items);
+        save(updated);
+    }
+
+    private void save(Story updated) {
+        if (saving || exporting) return;
         saving = true;
         enableActions(false);
-        Story updated = new Story(id, story.event(), name, template, items);
         run(() -> stores.stories.save(updated), ignored -> { saving = false; editor(); }, error -> {
             saving = false;
             enableActions(true);
@@ -358,9 +407,12 @@ public final class StoryActivity extends ToolActivity {
         service.export(id, png, result -> {
             exporting = false;
             if (isFinishing() || isDestroyed()) return;
-            actions.removeView(cancel);
+            removeAction(cancel);
             enableActions(true);
             status.setText(result.indexed() ? "作品已保存到系统相册和档案" : "作品已保存到系统相册，档案索引待重试");
+            stores.inbox.add(com.memoframe.app.revisit.LocalInbox.CREATION, "故事导出完成",
+                    result.indexed() ? "故事作品已保存到系统相册和作品档案。" : "故事作品已保存到系统相册。",
+                    "archive", "story-export:" + id + ":" + result.uri());
             if (!result.indexed()) action("重试登记到档案", () -> run(() -> {
                 stores.stories.recordExport(id, result.uri(), result.mime());
                 return true;
@@ -369,7 +421,7 @@ public final class StoryActivity extends ToolActivity {
         }, error -> {
             exporting = false;
             if (isFinishing() || isDestroyed()) return;
-            actions.removeView(cancel);
+            removeAction(cancel);
             enableActions(true);
             status.setText(errorMessage(error));
         });

@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/trip_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:padding="16dp"
+    android:background="@drawable/widget_background">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="旅程手记" android:textStyle="bold" android:textSize="18sp" android:textColor="@color/ink" />
+    <TextView android:id="@+id/trip_widget_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingTop="4dp" android:maxLines="2" android:ellipsize="end"
+        android:textSize="13sp" android:textColor="@color/muted" />
+</LinearLayout>

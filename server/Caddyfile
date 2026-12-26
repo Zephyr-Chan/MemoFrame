@@ -1,0 +1,6 @@
+{$MEMOFRAME_DOMAIN} {
+    request_body {
+        max_size 12MB
+    }
+    reverse_proxy community:8765
+}

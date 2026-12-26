@@ -1,0 +1,84 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#FAF9F6" android:fillViewport="true">
+<LinearLayout
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingHorizontal="18dp" android:paddingTop="14dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView style="@style/PageHeading" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:textColor="@color/timeline_ink" android:text="@string/create_title" android:textSize="27sp" />
+        <ImageButton android:id="@+id/archive" style="@style/EditorialIcon" android:src="@drawable/ic_archive"
+            android:contentDescription="@string/archive_title" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/magazine" android:layout_width="match_parent" android:layout_height="318dp" android:layout_marginTop="12dp" android:clipToOutline="true" android:background="@drawable/studio_paper" android:contentDescription="杂志册，选择照片开始编排">
+        <ImageView android:id="@+id/create_cover" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"/>
+        <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/studio_shade"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="20dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/issue_year" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="VOL.  01" android:textSize="11sp" android:letterSpacing="0.13" android:textColor="#FFFFFF" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PHOTO   JOURNAL" android:textSize="10sp" android:textColor="#FFFFFF" android:letterSpacing="0.16" />
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#99FFFFFF" android:layout_marginTop="9dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Voyage" android:textSize="54sp" android:textColor="#FFFFFF" android:fontFamily="serif" android:letterSpacing="-0.04" />
+
+            <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的影像刊物" android:textSize="23sp" android:textColor="#FFFFFF" android:fontFamily="sans-serif-medium" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="挑选照片，编排成册   →" android:textSize="13sp" android:textColor="#F2FFFFFF" android:layout_marginTop="5dp" />
+
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false" android:layout_marginTop="18dp">
+<LinearLayout android:id="@+id/editorial" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="164dp" android:background="@drawable/studio_paper" android:clipToOutline="true">
+    <ImageView android:id="@+id/print_preview" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"/>
+    </FrameLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="精选海报   ↗" android:textSize="16sp" android:layout_marginTop="9dp" android:textColor="#212321" android:fontFamily="sans-serif-medium" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="封面排版 · 长图" android:textSize="12sp" android:textColor="#777770" android:layout_marginTop="3dp" />
+
+</LinearLayout>
+<Space android:layout_width="12dp" android:layout_height="1dp"/>
+<LinearLayout android:id="@+id/motion_studio" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="164dp" android:background="@drawable/studio_paper" android:clipToOutline="true">
+    <ImageView android:id="@+id/motion_preview" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"/>
+    </FrameLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="动态工坊   ↗" android:textSize="16sp" android:layout_marginTop="9dp" android:textColor="#212321" android:fontFamily="sans-serif-medium" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="循环 GIF · 动态照片" android:textSize="12sp" android:textColor="#777770" android:layout_marginTop="3dp" />
+
+</LinearLayout>
+    </LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:gravity="center_vertical">
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="时光收藏" android:textSize="19sp" android:textColor="#222321" android:fontFamily="sans-serif-medium" />
+<View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" android:layout_marginStart="14dp" android:background="#DEDCD5" /></LinearLayout>
+    <FrameLayout android:id="@+id/journal_feature" android:layout_width="match_parent" android:layout_height="188dp"
+        android:layout_marginTop="10dp" android:background="@drawable/timeline_card" android:clipToOutline="true"
+        android:clickable="true" android:focusable="true" android:contentDescription="年度手账">
+        <ImageView android:id="@+id/journal_photo" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" />
+        <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/home_hero_shade"/>
+        <ImageView android:id="@+id/vinyl" android:layout_width="153dp" android:layout_height="153dp" android:layout_gravity="end|center_vertical" android:layout_marginEnd="-22dp" android:background="@drawable/record_disc" android:padding="35dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:padding="18dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="THE ANNUAL   /   01" android:letterSpacing="0.18" android:textColor="#F9E8CD" android:textSize="11sp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="年度手账" android:textColor="#FFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="播放这一年    →" android:textColor="#FFFFFF" android:textSize="14sp"/>
+        </LinearLayout>
+    </FrameLayout>
+    <TextView android:id="@+id/photo_advice" android:layout_width="match_parent" android:layout_height="60dp"
+        android:layout_marginTop="12dp" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:background="@drawable/studio_paper"
+        android:text="智能选片     /     寻找合适的封面     ↗" android:textColor="#282724" android:textSize="15sp"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:gravity="center_vertical">
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="故事模板" android:textSize="19sp" android:textColor="#222321" android:fontFamily="sans-serif-medium" />
+<View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" android:layout_marginStart="14dp" android:background="#DEDCD5" /></LinearLayout>
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="10dp" android:clipToPadding="false" android:scrollbars="none">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:baselineAligned="false">
+            <include android:id="@+id/pair" layout="@layout/card_template" />
+            <include android:id="@+id/grid4" layout="@layout/card_template" />
+            <include android:id="@+id/timeline" layout="@layout/card_template" />
+        </LinearLayout>
+    </HorizontalScrollView>
+    <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium" android:textSize="21sp" android:layout_marginTop="20dp"
+        android:layout_marginBottom="10dp" android:textColor="@color/timeline_ink" />
+    <FrameLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="160dp" />
+</LinearLayout>
+
+</ScrollView>

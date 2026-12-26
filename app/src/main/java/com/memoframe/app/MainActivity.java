@@ -3,16 +3,14 @@ package com.memoframe.app;
 import android.os.Bundle;
 import android.view.View;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import com.memoframe.app.data.Stores;
-import com.memoframe.app.ui.DiscoverFragment;
 
 public final class MainActivity extends AppCompatActivity {
-    private final int[] navigation = {R.id.nav_discover, R.id.nav_library, R.id.nav_memory, R.id.nav_create};
+    private final int[] navigation = {R.id.nav_discover, R.id.nav_community, R.id.nav_library, R.id.nav_memory, R.id.nav_create};
     private int selected;
+    private Fragment pendingPage;
+    private int pendingTab;
 
     @Override protected void onCreate(Bundle state) {
         int night = Stores.get(this).preferences.getInt("theme_index", 0);
@@ -23,14 +21,19 @@ public final class MainActivity extends AppCompatActivity {
         });
         super.onCreate(state);
         setContentView(R.layout.activity_main);
-        inset(findViewById(R.id.root));
+        com.memoframe.app.ui.PhotoViews.inset(findViewById(R.id.root));
         for (int i = 0; i < navigation.length; i++) {
             int tab = i;
-            findViewById(navigation[i]).setOnClickListener(view -> open(tab));
+            findViewById(navigation[i]).setOnClickListener(view -> {
+                if (tab != selected) com.memoframe.app.ui.UiMotion.tap(view, () -> open(tab));
+            });
         }
-        selected = state == null ? 0 : state.getInt("tab");
+        selected = Math.max(0, Math.min(navigation.length - 1, state == null ? getIntent().getIntExtra("tab", 0) : state.getInt("tab")));
         markSelected();
-        if (state == null) open(selected);
+        if (state == null) {
+            if (selected == 2 && getIntent().getBooleanExtra("demo", false)) openDemoLibrary();
+            else open(selected);
+        }
         com.memoframe.app.revisit.DailyMemoryWorker.schedule(this);
         Stores stores = Stores.get(this);
         stores.io.execute(() -> {
@@ -46,42 +49,72 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     public void open(int tab) {
+        tab = Math.max(0, Math.min(navigation.length - 1, tab));
         Fragment fragment = switch (tab) {
-            case 1 -> new com.memoframe.app.ui.LibraryFragment();
-            case 2 -> new com.memoframe.app.ui.MemoryFragment();
-            case 3 -> new com.memoframe.app.ui.CreateFragment();
-            default -> new DiscoverFragment();
+            case 1 -> new com.memoframe.app.ui.CommunityFragment();
+            case 2 -> new com.memoframe.app.ui.LibraryFragment();
+            case 3 -> new com.memoframe.app.ui.MemoryFragment();
+            case 4 -> new com.memoframe.app.ui.CreateFragment();
+            default -> new com.memoframe.app.ui.ReviewHubFragment();
         };
         show(tab, fragment);
     }
 
     public void openDemoLibrary() {
-        show(1, com.memoframe.app.ui.LibraryFragment.demo());
+        show(2, com.memoframe.app.ui.LibraryFragment.demo());
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!intent.hasExtra("tab")) return;
+        int tab = intent.getIntExtra("tab", 0);
+        if (tab == 2 && intent.getBooleanExtra("demo", false)) openDemoLibrary();
+        else open(tab);
     }
 
     private void show(int tab, Fragment fragment) {
+        if (isFinishing() || isDestroyed()) return;
+        if (getSupportFragmentManager().isStateSaved()) {
+            pendingTab = tab;
+            pendingPage = fragment;
+            return;
+        }
         selected = tab;
         markSelected();
-        getSupportFragmentManager().beginTransaction().replace(R.id.page, fragment).commit();
+        getSupportFragmentManager().beginTransaction()
+                .setCustomAnimations(R.anim.fragment_enter, R.anim.fragment_exit)
+                .replace(R.id.page, fragment).commit();
+    }
+
+    @Override protected void onPostResume() {
+        super.onPostResume();
+        if (pendingPage != null) {
+            Fragment page = pendingPage;
+            pendingPage = null;
+            show(pendingTab, page);
+        }
     }
 
     private void markSelected() {
-        for (int i = 0; i < navigation.length; i++) findViewById(navigation[i]).setSelected(i == selected);
+        View root = findViewById(R.id.root);
+        root.setBackgroundColor(getColor(R.color.timeline_paper));
+        var bars = androidx.core.view.WindowCompat.getInsetsController(getWindow(), root);
+        bars.setAppearanceLightStatusBars(true);
+        bars.setAppearanceLightNavigationBars(true);
+        findViewById(R.id.nav_shell).setBackgroundResource(R.drawable.timeline_card);
+        var tint = getColorStateList(R.color.nav_memory);
+        for (int i = 0; i < navigation.length; i++) {
+            android.widget.TextView tab = findViewById(navigation[i]);
+            tab.setBackgroundResource(R.drawable.nav_memory_item);
+            tab.setCompoundDrawableTintList(tint);
+            tab.setTextColor(tint);
+            tab.setSelected(i == selected);
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("tab", selected);
         super.onSaveInstanceState(state);
-    }
-
-    public static void inset(View root) {
-        int left = root.getPaddingLeft(), top = root.getPaddingTop();
-        int right = root.getPaddingRight(), bottom = root.getPaddingBottom();
-        ViewCompat.setOnApplyWindowInsetsListener(root, (view, window) -> {
-            Insets bars = window.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            Insets ime = window.getInsets(WindowInsetsCompat.Type.ime());
-            view.setPadding(left + bars.left, top + bars.top, right + bars.right, bottom + Math.max(bars.bottom, ime.bottom));
-            return window;
-        });
     }
 }

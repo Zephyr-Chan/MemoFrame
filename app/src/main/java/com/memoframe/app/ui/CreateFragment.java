@@ -2,55 +2,105 @@ package com.memoframe.app.ui;
 
 import android.os.Bundle;
 import android.view.View;
-import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.fragment.app.Fragment;
+import com.bumptech.glide.Glide;
 import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
+import com.memoframe.app.story.StoryTemplate;
 
 public final class CreateFragment extends Fragment {
-    public CreateFragment() { super(R.layout.fragment_page); }
+    public CreateFragment() { super(R.layout.fragment_create); }
 
     @Override public void onViewCreated(View root, Bundle state) {
-        ((TextView) root.findViewById(R.id.title)).setText(R.string.create_title);
-        Button create = root.findViewById(R.id.primary);
-        create.setText("新建影像故事");
-        create.setVisibility(View.VISIBLE);
-        create.setOnClickListener(view -> startActivity(StoryActivity.create(requireContext(), 0)));
-        Button archive = root.findViewById(R.id.secondary);
-        archive.setVisibility(View.VISIBLE);
-        archive.setText("作品档案");
-        archive.setOnClickListener(view -> startActivity(ArchiveActivity.open(requireContext())));
+        root.findViewById(R.id.journal_feature).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),YearJournalActivity.class)));
+        root.findViewById(R.id.editorial).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),EditorialActivity.class)));
+        root.findViewById(R.id.motion_studio).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),MotionStudioActivity.class)));
+        Glide.with(this).load("file:///android_asset/demo/coast.jpg").into((ImageView)root.findViewById(R.id.journal_photo));
+        Glide.with(this).load("file:///android_asset/demo/coast.jpg").circleCrop().into((ImageView)root.findViewById(R.id.vinyl));
+        Glide.with(this).load("file:///android_asset/demo/night.jpg").centerCrop()
+                .into((ImageView) root.findViewById(R.id.motion_preview));
+        Glide.with(this).load("file:///android_asset/demo/tea.jpg").centerCrop()
+                .into((ImageView) root.findViewById(R.id.print_preview));
+        Glide.with(this).load("file:///android_asset/demo/coast.jpg").centerCrop()
+                .into((ImageView) root.findViewById(R.id.create_cover));
+        root.findViewById(R.id.archive).setOnClickListener(view -> startActivity(ArchiveActivity.open(requireContext())));
+        root.findViewById(R.id.magazine).setOnClickListener(view -> startActivity(MagazineActivity.open(requireContext())));
+        UiMotion.press(root.findViewById(R.id.magazine));
+        root.findViewById(R.id.photo_advice).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),PhotoAdviceActivity.class)));
+        root.findViewById(R.id.print_preview).setContentDescription("海报版式预览");
+        root.findViewById(R.id.motion_preview).setContentDescription("动态工坊");
+        template(root, R.id.pair, StoryTemplate.PAIR, "coast", "shore");
+        template(root, R.id.grid4, StoryTemplate.GRID4, "street", "tea", "shore", "coast");
+        template(root, R.id.timeline, StoryTemplate.TIMELINE, "tea", "street");
+    }
+
+    private void template(View root, int id, StoryTemplate template, String... samples) {
+        View card = root.findViewById(id);
+        UiMotion.press(card);
+        card.setContentDescription(template.label());
+        card.setOnClickListener(view -> startActivity(StoryActivity.create(requireContext(), 0)
+                .putExtra("template", template.name())));
+        ((TextView) card.findViewById(R.id.template_name)).setText(template.title);
+        ((TextView) card.findViewById(R.id.template_count)).setText(template.countLabel());
+        if (template == StoryTemplate.PAIR) {
+            card.findViewById(R.id.second_strip).setVisibility(View.GONE);
+            int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+            card.findViewById(R.id.slots).setPadding(0, pad, 0, pad);
+        } else if (template == StoryTemplate.TIMELINE) {
+            card.findViewById(R.id.slot2).setVisibility(View.GONE);
+            card.findViewById(R.id.slot4).setVisibility(View.GONE);
+        }
+        int[] slots = {R.id.slot1, R.id.slot2, R.id.slot3, R.id.slot4};
+        for (int i = 0; i < samples.length; i++) {
+            Glide.with(this).load("file:///android_asset/demo/" + samples[i] + ".jpg")
+                    .centerCrop().into((ImageView) card.findViewById(slots[template == StoryTemplate.TIMELINE ? i * 2 : i]));
+        }
     }
 
     @Override public void onResume() {
         super.onResume();
         View root = requireView();
         Stores stores = Stores.get(requireContext());
-        stores.io.execute(() -> {
-            try {
-                var drafts = stores.stories.drafts();
-                root.post(() -> {
-                    if (getView() != root) return;
-                    TextView status = root.findViewById(R.id.detail);
-                    status.setText(drafts.isEmpty() ? "还没有草稿" : drafts.size() + " 份草稿");
-                    status.setVisibility(View.VISIBLE);
-                    Links links = new Links(requireContext());
-                    for (var draft : drafts) links.add(draft.title(), "PAIR".equals(draft.template()) ? "双图对照" : "时间轴",
-                            () -> startActivity(StoryActivity.edit(requireContext(), draft.id())));
-                    FrameLayout body = root.findViewById(R.id.body);
-                    body.removeAllViews();
-                    body.addView(links.view);
-                });
-            } catch (Exception error) {
-                root.post(() -> {
-                    if (getView() != root) return;
-                    TextView status = root.findViewById(R.id.detail);
-                    status.setVisibility(View.VISIBLE);
-                    status.setText(ToolActivity.errorMessage(error));
-                });
+        record Preview(java.util.List<com.memoframe.app.story.StoryStore.Draft> drafts,
+                       java.util.List<com.memoframe.app.media.Photo> covers) {}
+        ScreenTasks.run(this, () -> new Preview(stores.stories.drafts(), stores.media.creationCovers()), preview -> {
+            var drafts = preview.drafts();
+            var covers = preview.covers();
+            if(!covers.isEmpty()){
+                ((TextView)root.findViewById(R.id.issue_year)).setText("VOL.   " + covers.get(0).date().getYear());
+                if (covers.size() > 1) PhotoGrid.show(root.findViewById(R.id.print_preview), covers.get(0));
+                PhotoGrid.show(root.findViewById(R.id.journal_photo),covers.get(0));
+                Glide.with(this).load(covers.get(0).uri(requireContext().getFilesDir())).circleCrop().into((ImageView)root.findViewById(R.id.vinyl));
+                if (covers.size() > 1) PhotoGrid.show(root.findViewById(R.id.create_cover), covers.get(covers.size()-1));
             }
+            TextView status = root.findViewById(R.id.detail);
+            status.setText(drafts.isEmpty() ? "最近草稿" : "最近草稿  ·  " + drafts.size());
+            status.setVisibility(View.VISIBLE);
+            Links links = new Links(requireContext());
+            for (var draft : drafts) links.add(draft.title(), StoryTemplate.valueOf(draft.template()).title, draft.cover(),
+                    () -> startActivity(StoryActivity.edit(requireContext(), draft.id())));
+            FrameLayout body = root.findViewById(R.id.body);
+            body.removeAllViews();
+            ImageView cover = root.findViewById(R.id.create_cover);
+            if (!drafts.isEmpty() && drafts.get(0).cover() != null) PhotoGrid.show(cover, drafts.get(0).cover());
+            else if(covers.isEmpty())Glide.with(this).load("file:///android_asset/demo/coast.jpg").centerCrop().into(cover);
+            if (drafts.isEmpty()) {
+                TextView empty = new TextView(requireContext());
+                empty.setText("创建的故事会保存在这里");
+                empty.setTextColor(requireContext().getColor(R.color.timeline_muted));
+                empty.setTextSize(15);
+                empty.setPadding(0, 16, 0, 16);
+                body.addView(empty);
+            } else {
+                body.addView(links.view);
+            }
+        }, error -> {
+            TextView status = root.findViewById(R.id.detail);
+            status.setVisibility(View.VISIBLE);
+            status.setText(ScreenTasks.errorMessage(error));
         });
     }
 }

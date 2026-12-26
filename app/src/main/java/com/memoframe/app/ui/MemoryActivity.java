@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
+import com.memoframe.app.R;
 import com.memoframe.app.media.Photo;
 import com.memoframe.app.memory.MemoryEvent;
 import java.util.HashSet;
@@ -49,18 +50,21 @@ public final class MemoryActivity extends ToolActivity {
 
     private void attach() {
         title("归入记忆事件");
+        long[] selection = getIntent().getLongArrayExtra("selection");
+        long[] ids = selection == null ? new long[]{id} : selection;
         run(() -> stores.memories.search(""), events -> {
+            status.setText(getString(events.isEmpty() ? R.string.attach_new : R.string.attach_existing, ids.length));
             Links list = new Links(this);
             for (MemoryEvent event : events) list.add(event.title(), event.date().toString(), () ->
                     new AlertDialog.Builder(this).setTitle("归入「" + event.title() + "」？")
                             .setMessage("系统将保留原图，并为记忆事件保存一份应用内副本。")
                             .setNegativeButton("取消", null).setPositiveButton("加入", (dialog, which) ->
                                     run(() -> {
-                                        stores.memories.add(event.id(), List.of(stores.media.photo(id)));
+                                        stores.memories.add(event.id(), stores.media.selection(ids));
                                         return event.id();
                                     }, this::openEvent)).show());
             content(list.view);
-            action("新建事件", () -> { startActivity(open(this, "new", id)); finish(); });
+            action("新建事件", () -> run(() -> stores.media.selection(ids), photos -> newEvent(photos, "")));
         });
     }
 
@@ -72,7 +76,7 @@ public final class MemoryActivity extends ToolActivity {
 
     private void candidates() {
         title("候选记忆");
-        actions.removeAllViews();
+        clearActions();
         status.setText("正在按拍摄时间整理候选…");
         run(() -> stores.memories.candidates(screenshots), groups -> {
             Links list = new Links(this);
@@ -81,7 +85,7 @@ public final class MemoryActivity extends ToolActivity {
                 Photo cover = group.get(0);
                 if (ignored.contains(cover.id())) continue;
                 count++;
-                list.add(cover.date() + " 的记忆", group.size() + " 张照片", () -> candidate(group));
+                list.add(cover.date() + " 的记忆", group.size() + " 张照片", cover, () -> candidate(group));
             }
             content(list.view);
             status.setText(count == 0 ? "暂无候选。至少三张同日且相邻间隔不超过三小时的未归档照片可生成候选。"
@@ -114,7 +118,7 @@ public final class MemoryActivity extends ToolActivity {
             new PhotoGrid(list, 3, photo -> photoMenu(photo, photos.size()),
                     photo -> photo.id() == event.cover() ? "封面" : photo.date().toString()).replace(photos);
             content(list);
-            actions.removeAllViews();
+            clearActions();
             action("添加照片", () -> run(() -> stores.memories.selectable(), available -> {
                 List<Photo> choices = available.stream().filter(photo -> photos.stream().noneMatch(p -> p.id() == photo.id()))
                         .collect(java.util.stream.Collectors.toList());
