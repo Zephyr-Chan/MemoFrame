@@ -10,11 +10,13 @@ captures/
 gradle/gradle-daemon-jvm.properties
 
 server/*.sqlite3*
+server/.tools/
 server/__pycache__/
 
 server/.env
 server/backups/
 server/memoframe-cloud.zip
+server/memoframe-railway.zip
 
 Toolkit/
 .workbuddy/
