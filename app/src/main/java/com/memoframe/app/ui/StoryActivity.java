@@ -32,6 +32,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/** 编辑照片、故事文字和模板，保存草稿或按当前版式导出。 */
 public final class StoryActivity extends ToolActivity {
     private long id;
     private Story story;
@@ -42,18 +43,23 @@ public final class StoryActivity extends ToolActivity {
     private CancellationSignal rendering;
 
     private final ServiceConnection exportConnection = new ServiceConnection() {
+        /** 与导出服务建立连接后绑定当前任务，恢复进度显示。 */
         @Override public void onServiceConnected(ComponentName name, IBinder binder) { exporter = (ExportService.LocalBinder) binder; }
+        /** 导出连接断开时清除失效的服务引用。 */
         @Override public void onServiceDisconnected(ComponentName name) { exporter = null; }
     };
 
+    /** 打开当前内容的编辑界面。 */
     public static Intent edit(Context context, long id) {
         return new Intent(context, StoryActivity.class).putExtra("id", id);
     }
 
+    /** 构造打开 StoryActivity 的 Intent，用 event 传递入口参数。 */
     public static Intent create(Context context, long event) {
         return new Intent(context, StoryActivity.class).putExtra("event", event);
     }
 
+    /** 从 Intent 读出入口参数，初始化故事选片与编辑区。关联操作可从 editor、create 的调用处定位。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         id = state == null ? getIntent().getLongExtra("id", 0) : state.getLong("id");
@@ -70,11 +76,13 @@ public final class StoryActivity extends ToolActivity {
         }
     }
 
+    /** 进入前台后绑定导出服务，让编辑界面接收正在执行的任务进度。 */
     @Override protected void onStart() {
         super.onStart();
         bound = bindService(new Intent(this, ExportService.class), exportConnection, BIND_AUTO_CREATE);
     }
 
+    /** 页面离开前台时解除绑定，后台导出由服务继续管理。 */
     @Override protected void onStop() {
         if (bound) unbindService(exportConnection);
         if (exporting) status.setText("已离开导出页面，未提交任务将取消");
@@ -83,18 +91,21 @@ public final class StoryActivity extends ToolActivity {
         super.onStop();
     }
 
+    /** 把 id、exportInterrupted 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong("id", id);
         state.putBoolean("exportInterrupted", exporting);
         super.onSaveInstanceState(state);
     }
 
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy() {
         if (rendering != null) rendering.cancel();
         clearPreview();
         super.onDestroy();
     }
 
+    /** 根据启动参数区分记忆事件、单独选片和回访对照，再用本次来源建立草稿。 */
     private void create() {
         long event = getIntent().getLongExtra("event", 0);
         long[] pair = getIntent().getLongArrayExtra("pair");
@@ -123,6 +134,7 @@ public final class StoryActivity extends ToolActivity {
                 }).show();
     }
 
+    /** 把选择的照片交给指定故事编辑流程。 */
     private void pickFor(StoryTemplate template) {
         run(() -> stores.memories.selectable(), photos -> {
             if (photos.size() < template.min) {
@@ -134,6 +146,7 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 确认所选素材和模板后创建新故事。 */
     private void confirmNew(long event, String template, List<Photo> photos) {
         run(() -> event > 0 ? stores.memories.get(event).title() : "我的影像故事", initial ->
                 textInput("故事标题", initial, 80,
@@ -148,6 +161,7 @@ public final class StoryActivity extends ToolActivity {
                         }));
     }
 
+    /** 把当前视频的预览、选段滑块和成品类型装进同一编辑区域。 */
     private void editor() {
         status.setText("正在读取草稿…");
         run(() -> stores.stories.get(id), saved -> {
@@ -169,15 +183,18 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 把拖动回调接到照片列表，松手后同步故事照片顺序和预览。仍在显示这条记录时才接受点击，回收中的行没有有效位置。 */
     private void enableDrag(RecyclerView grid, PhotoGrid photos) {
         int directions = ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT | ItemTouchHelper.UP | ItemTouchHelper.DOWN;
         new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(directions, 0) {
             private boolean moved;
 
+            /** 根据卡片类型决定允许的拖动和滑动方向。 */
             @Override public int getMovementFlags(RecyclerView list, RecyclerView.ViewHolder item) {
                 return saving || exporting ? 0 : super.getMovementFlags(list, item);
             }
 
+            /** 拖动时按两个列表位置更新顺序并通知适配器。 */
             @Override public boolean onMove(RecyclerView list, RecyclerView.ViewHolder current, RecyclerView.ViewHolder target) {
                 int from = current.getBindingAdapterPosition(), to = target.getBindingAdapterPosition();
                 if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false;
@@ -186,6 +203,7 @@ public final class StoryActivity extends ToolActivity {
                 return true;
             }
 
+            /** 手指松开时结束卡片移动并提交本次排序结果。 */
             @Override public void clearView(RecyclerView list, RecyclerView.ViewHolder holder) {
                 super.clearView(list, holder);
                 if (!moved) return;
@@ -195,14 +213,17 @@ public final class StoryActivity extends ToolActivity {
                 save(story.title(), story.template(), order);
             }
 
+            /** 这里仅处理拖动排序，接口要求的侧滑回调留空。 */
             @Override public void onSwiped(RecyclerView.ViewHolder item, int direction) { }
         }).attachToRecyclerView(grid);
     }
+    /** 把当前选中照片映射到对应位置。 */
     private int position(long photo) {
         for (int i = 0; i < story.items().size(); i++) if (story.items().get(i).photo().id() == photo) return i;
         throw new IllegalArgumentException("草稿照片已更新");
     }
 
+    /** 绘制并展示当前编辑结果的预览。后台结果到达时如果页面已经关闭，就跳过本次界面更新。 */
     private void showPreview(Story snapshot) {
         if (rendering != null) rendering.cancel();
         CancellationSignal signal = new CancellationSignal();
@@ -227,12 +248,14 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 清掉上一个预览结果避免画面复用。 */
     private void clearPreview() {
         if (preview != null) preview.setImageDrawable(null);
         if (previewBitmap != null) previewBitmap.recycle();
         previewBitmap = null;
     }
 
+    /** 以整份草稿作为操作对象展示模板、风格和存档选项，区别于单张照片的编辑菜单。 */
     private void storyMenu() {
         new AlertDialog.Builder(this).setTitle("编辑故事")
                 .setItems(new String[]{"修改标题", "照片数量模板", "海报排版", "视觉风格", "增补照片"}, (dialog, which) -> {
@@ -251,6 +274,7 @@ public final class StoryActivity extends ToolActivity {
                 }).show();
     }
 
+    /** 展示可用的海报布局并应用本次选择。 */
     private void choosePosterLayout() {
         PosterLayout[] values = PosterLayout.values();
         String[] labels = java.util.Arrays.stream(values).map(value -> value.title).toArray(String[]::new);
@@ -260,6 +284,7 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 列出故事的配色与视觉选项，写入正在编辑的参数并重绘预览。 */
     private void chooseVisualStyle() {
         VisualStyle[] values = VisualStyle.values();
         String[] labels = java.util.Arrays.stream(values).map(value -> value.title).toArray(String[]::new);
@@ -269,6 +294,7 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 把当前选中的照片序号保留给后续裁切、移动或更换操作，避免把修改写到其他照片。 */
     private void itemMenu(int position) {
         if (saving || exporting) return;
         Story.Item item = story.items().get(position);
@@ -296,6 +322,7 @@ public final class StoryActivity extends ToolActivity {
         }).show();
     }
 
+    /** 保存用户选择的取景和裁切范围。绘制结束后在 finally 中释放本次生成的中间位图。 */
     private void crop(int position, Story.Item item) {
         run(() -> {
             Bitmap input = PhotoBitmaps.decode(getContentResolver(), item.photo().uri(getFilesDir()), 920);
@@ -317,6 +344,7 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 把拖动的照片放到目标位置。 */
     private void move(int from, int to) {
         if (to < 0 || to >= story.items().size()) return;
         List<Story.Item> ordered = new ArrayList<>(story.items());
@@ -324,6 +352,7 @@ public final class StoryActivity extends ToolActivity {
         save(story.title(), story.template(), ordered);
     }
 
+    /** 先根据当前模板的张数上限算出剩余位置，再决定还能加入哪些照片。 */
     private void add() {
         int max = StoryTemplate.valueOf(story.template()).max;
         if (story.items().size() >= max) {
@@ -337,6 +366,7 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 让新增素材成为当前编辑目标，同步更新选片和预览区。 */
     private void selectNew(int max, java.util.function.Consumer<List<Photo>> selected) {
         run(() -> stores.memories.selectable(), available -> {
             List<Photo> choices = available.stream().filter(photo -> story.items().stream()
@@ -347,20 +377,24 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 将记录转换成预览或列表可绑定的条目。 */
     private static Story.Item asItem(Photo photo) { return new Story.Item(photo, "", Story.Edit.original()); }
 
+    /** 用新一批结果替换界面原有记录。 */
     private void replace(int position, Story.Item item) {
         List<Story.Item> items = new ArrayList<>(story.items());
         items.set(position, item);
         save(story.title(), story.template(), items);
     }
 
+    /** 草稿正在写入或导出时先返回，固定这一轮的编辑内容再保存。进入后续操作前先取得保存成功的草稿。 */
     private void save(String name, String template, List<Story.Item> items) {
         if (saving || exporting) return;
         Story updated = new Story(id, story.event(), name, template, story.posterLayout(), story.visualStyle(), items);
         save(updated);
     }
 
+    /** 草稿正在写入或导出时先返回，固定这一轮的编辑内容再保存。进入后续操作前先取得保存成功的草稿。 */
     private void save(Story updated) {
         if (saving || exporting) return;
         saving = true;
@@ -372,6 +406,7 @@ public final class StoryActivity extends ToolActivity {
         });
     }
 
+    /** 配置文字输入框的初始值与输入限制。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void textInput(String heading, String initial, int limit, String note, java.util.function.Consumer<String> next) {
         EditText field = new EditText(this);
         field.setText(initial);
@@ -391,12 +426,14 @@ public final class StoryActivity extends ToolActivity {
         dialog.show();
     }
 
+    /** 列出当前成品可用的输出格式。 */
     private void exportMenu() {
         if (exporting || exporter == null) return;
         new AlertDialog.Builder(this).setTitle("导出到系统相册")
                 .setItems(new String[]{"JPEG 照片", "PNG 图片"}, (dialog, which) -> export(which == 1)).show();
     }
 
+    /** 先确认页面已取得导出服务接口，再把当前草稿和结果回调交给服务。后台结果到达时如果页面已经关闭，就跳过本次界面更新。 */
     private void export(boolean png) {
         ExportService.LocalBinder service = exporter;
         if (service == null) return;

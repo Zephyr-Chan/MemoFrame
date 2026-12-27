@@ -1,3 +1,4 @@
+<!-- 矢量图标：视频。路径使用统一的视口坐标，按控件尺寸缩放。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="23dp" android:height="23dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path android:pathData="M7,3 H17 Q21,3 21,7 V17 Q21,21 17,21 H7 Q3,21 3,17 V7 Q3,3 7,3 Z M10,8 L16,12 L10,16 Z" android:fillColor="#00000000" android:strokeColor="#FFFFFF"

@@ -8,11 +8,13 @@ import android.view.View;
 import com.memoframe.app.media.PhotoPlaceStore;
 import com.memoframe.app.media.PlaceNames;
 
-/** Counts are computed from confirmed photos and cached place names, never from sample totals. */
+/** 根据有位置的照片汇总足迹，在地图页展示统计结果。
+ * Counts are computed from confirmed photos and cached place names, never from sample totals. */
 final class FootprintSummary extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int countries,cities,trips,located,total,cityLocated;
     record Stats(int countries,int cities,int trips,int located,int total,int cityLocated) {}
+    /** 把有效照片的地点按国家、城市和拍摄日期分别去重，避免同地多张照片重复计城市。 */
     static Stats compute(Context context,PhotoPlaceStore.Album album,int trips){
         com.memoframe.app.media.OfflineCountries.load(context);
         var names=new PlaceNames(context);
@@ -30,15 +32,19 @@ final class FootprintSummary extends View {
         }
         return new Stats(countries.size(),cities.size(),trips,album.located().size(),album.located().size()+album.missing().size(),identified);
     }
+    /** 调用父类初始化视图，再设置本控件显示或接收手势所需的初始状态。 */
     FootprintSummary(Context context,Stats stats) {
         super(context);trips=stats.trips();located=stats.located();total=stats.total();countries=stats.countries();cities=stats.cities();cityLocated=stats.cityLocated();
         setContentDescription(countries+" 个已识别国家或地区，"+cities+" 个城市，"+trips+" 段行程，"+located+" 张定位照片");
     }
+    /** 根据当前屏幕密度，把布局所用的 dp 换算成像素。 */
     private float dp(float v) {return v*getResources().getDisplayMetrics().density;}
+    /** 配置显示文字和排版。 */
     private void text(Canvas c,String s,float x,float y,int size,int color,boolean bold) {
         paint.setStyle(Paint.Style.FILL); paint.setColor(color);paint.setTextSize(dp(size));
         paint.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT); c.drawText(s,dp(x),dp(y),paint);
     }
+    /** 在画布上按先后次序绘制圆角区、圆点、弧线、标签。 */
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         paint.setColor(0xffffffff); canvas.drawRoundRect(0,0,getWidth(),getHeight(),dp(20),dp(20),paint);

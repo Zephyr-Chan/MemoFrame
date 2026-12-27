@@ -1,0 +1,6 @@
+<!-- 矢量图标：评论。路径使用统一的视口坐标，按控件尺寸缩放。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#30364B" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M20.5,11.3C20.5,15.7 16.8,19 12,19H9L4,21L5,16C3.9,14.8 3.5,13 3.5,11.3C3.5,6.9 7.2,3.5 12,3.5S20.5,6.9 20.5,11.3Z" />
+</vector>

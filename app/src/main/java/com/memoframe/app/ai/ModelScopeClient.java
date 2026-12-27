@@ -16,13 +16,19 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Native Java OpenAI-compatible transport, fixed to the official HTTPS host. No automatic uploads. */
+/** 组装用户发起的读图请求，把模型回复解析成界面可用的结果。
+ * Native Java OpenAI-compatible transport, fixed to the official HTTPS host. No automatic uploads. */
 public final class ModelScopeClient {
     public static final String BASE="https://api-inference.modelscope.cn/v1";
     private static final int PROMPT_VERSION=3;
     private final Context context;
     private final ModelScopeSettings settings;
+    /** 从传入的页面取得应用上下文，供 ModelScopeClient 后续访问系统资源。 */
     public ModelScopeClient(Context context){this.context=context.getApplicationContext();settings=new ModelScopeSettings(context);}
+    /**
+     * 根据模型配置发出网络请求，处理 HTTP 状态并读回响应正文。
+     * 通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     */
     private JSONObject request(String path,JSONObject body,CancellationSignal cancel)throws Exception{
         cancel.throwIfCanceled();String token=settings.token();
         HttpURLConnection connection=(HttpURLConnection)new URL(BASE+path).openConnection();
@@ -62,10 +68,12 @@ public final class ModelScopeClient {
             cancel.throwIfCanceled();throw new IllegalArgumentException(network instanceof java.net.SocketTimeoutException?"AI 请求超时，请稍后重试":"无法连接 ModelScope，请检查网络或稍后重试");
         }finally{cancel.setOnCancelListener(null);connection.disconnect();}
     }
+    /** 从服务端的模型清单逐项取出可使用的模型名，供在线读图配置页选用。 */
     public List<String> models(CancellationSignal cancel)throws Exception{
         JSONArray data=request("/models",null,cancel).getJSONArray("data");List<String> ids=new ArrayList<>();
         for(int i=0;i<data.length();i++)ids.add(data.getJSONObject(i).getString("id"));return ids;
     }
+    /** 把用户选中的图片和这次想问的内容组合为多模态请求，解析回复中的画面描述。 */
     private JSONObject vision(byte[] jpeg,CancellationSignal cancel,String localClues)throws Exception{
         if(settings.model().isBlank())throw new IllegalArgumentException("请先选择视觉模型");
         String prompt="你是摄影编辑。仅根据可见画面输出一个 JSON 对象，字段严格为 caption（中文字符串，最多100字）、title_candidates（字符串数组，最多3个短标题）、composition_notes（字符串数组，最多2条有依据的构图观察与建议）、cover_style（仅返回 EDITORIAL、OVERLAY、PLATE 三个英文值之一）。EDITORIAL=纸本刊头，OVERLAY=影像满版，PLATE=画廊留白。不要编造地点或经历，不把居中、暗调一律视为缺点。不确定可不建议。不要 Markdown。若提供本地模型线索，请与图片核对，不确定时忽略线索。";
@@ -78,6 +86,7 @@ public final class ModelScopeClient {
         return normalize(value);
     }
 
+    /** 定位模型回复中最外层的一对花括号，把有效对象交给后续字段校验。 */
     static JSONObject normalize(String value)throws org.json.JSONException{
         int start=value.indexOf('{'),end=value.lastIndexOf('}');
         if(start<0||end<start)throw new IllegalArgumentException("模型没有返回可解析的图文结果，请重试或更换模型");
@@ -90,6 +99,7 @@ public final class ModelScopeClient {
         normalizeList(result,"composition_notes",2);
         return result;
     }
+    /** 将回复中的建议条目统一整理成可展示的列表。 */
     private static void normalizeList(JSONObject result,String key,int cap)throws org.json.JSONException{
         JSONArray source=result.optJSONArray(key), clean=new JSONArray();
         if(source!=null){
@@ -100,6 +110,7 @@ public final class ModelScopeClient {
         }else if(result.opt(key) instanceof String text&&!text.isBlank())clean.put(text.substring(0,Math.min(300,text.length())));
         result.put(key,clean);
     }
+    /** 用内置样片走通读图流程，测试当前服务和模型是否可用。 */
     public JSONObject testDemo(CancellationSignal cancel)throws Exception{
         try(var input=context.getAssets().open("demo/coast.jpg")){
             ByteArrayOutputStream buffer=new ByteArrayOutputStream();byte[] chunk=new byte[8192];int length;
@@ -107,6 +118,10 @@ public final class ModelScopeClient {
         }
     }
     public record Analysis(JSONObject result,boolean cached) {}
+    /**
+     * 把用户请求分析的画面与提示组合，解析云端选片和构图建议。
+     * 涉及的数据表为 media_asset、ai_photo_analysis，以占位参数限制查询范围。
+     */
     public Analysis analyzeResult(Photo photo,CancellationSignal cancel,String localClues)throws Exception{
         cancel.throwIfCanceled();
         Stores stores=Stores.get(context);var sql=stores.db.getWritableDatabase();String model=settings.model();
@@ -125,6 +140,7 @@ public final class ModelScopeClient {
         row.put("prompt_version",PROMPT_VERSION);row.put("result_json",result.toString());row.put("created_at",System.currentTimeMillis());
         sql.insertWithOnConflict("ai_photo_analysis",null,row,android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE);return new Analysis(result,false);
     }
+    /** 读取回复里的结果或错误说明，转换成设置页能给用户看的提示。 */
     public static String readable(JSONObject result){
         StringBuilder text=new StringBuilder(result.optString("caption",""));
         for(String key:new String[]{"title_candidates","composition_notes"}){

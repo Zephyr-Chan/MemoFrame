@@ -1,3 +1,4 @@
+<!-- 应用入口：声明系统权限、页面、服务、组件和分享所需的 Provider。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -15,7 +16,7 @@
     <application android:name=".MemoFrameApp" android:icon="@drawable/ic_memoframe"
         android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:label="@string/app_name"
         android:theme="@style/Theme.MemoFrame">
-        <activity android:name=".ui.OnlineCommunityActivity" android:exported="false" />
+        <activity android:name=".ui.OnlineCommunityActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.AccountActivity" android:exported="false" />
         <activity android:name=".ui.PhotoAdviceActivity" android:exported="false" />
         <activity android:name=".ui.AlbumFilterActivity" android:exported="false" />

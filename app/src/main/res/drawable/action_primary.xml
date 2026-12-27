@@ -1,3 +1,4 @@
+<!-- 控件背景：主操作。 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33FFFFFF">
     <item><shape><solid android:color="@color/accent" /><corners android:radius="26dp" /></shape></item>
 </ripple>

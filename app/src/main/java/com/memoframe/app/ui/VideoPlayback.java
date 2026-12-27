@@ -15,7 +15,8 @@ import com.memoframe.app.media.VideoStore.Clip;
 import java.util.Locale;
 import java.util.function.LongConsumer;
 
-/** Single owner for the visible page's decoder, clock and surface. */
+/** 连接视频源和播放控件，管理播放器资源释放。
+ * Single owner for the visible page's decoder, clock and surface. */
 final class VideoPlayback {
     private final View pause;
     private final ImageButton sound;
@@ -31,6 +32,7 @@ final class VideoPlayback {
     private long active = -1;
     private String note;
 
+    /** 缓存卡片里需要反复更新的子控件，绑定数据时直接复用这些引用。 */
     VideoPlayback(View root, LongConsumer played, LongConsumer completedCallback, Runnable interacted) {
         this.played = played;
         this.completedCallback = completedCallback;
@@ -49,10 +51,13 @@ final class VideoPlayback {
             volume();
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            /** 用户拖动进度条时先更新分秒文本，实际跳转由结束拖动回调处理。 */
             @Override public void onProgressChanged(SeekBar bar, int ms, boolean user) {
                 if (user) position.setText(clock(ms));
             }
+            /** 拖动滑块开始时区分用户操作与程序设置的进度。 */
             @Override public void onStartTrackingTouch(SeekBar bar) { dragging = true; interacted.run(); }
+            /** 手指松开滑块后读取最终位置，结束拖动状态。 */
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 dragging = false;
                 if (ready) player.seekTo(bar.getProgress(), MediaPlayer.SEEK_CLOSEST);
@@ -61,12 +66,14 @@ final class VideoPlayback {
         });
     }
 
+    /** 把播放时长转换为分秒显示。 */
     static String clock(int ms) {
         int t = Math.max(0,ms)/1000;
         return String.format(Locale.ROOT,"%02d:%02d",t/60,t%60);
     }
 
     private final Runnable tick = new Runnable() {
+        /** 播放器未就绪时先返回。读到播放位置后同步时间和滑块，再用 postDelayed 安排下一次进度刷新。 */
         @Override public void run() {
             if (!ready || player == null) return;
             if (!dragging) {
@@ -79,6 +86,7 @@ final class VideoPlayback {
         }
     };
 
+    /** 将当前媒体关联到实际可用的预览控件，准备播放或显示。 */
     void attach(TextureView target, Clip clip, String text) {
         if (target == screen && active == clip.id() && player != null) return;
         release();
@@ -94,21 +102,26 @@ final class VideoPlayback {
         screen = target;
         target.setAlpha(0f);
         target.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            /** 视频窗口准备好后将视频输出绑定到可用的纹理。 */
             @Override public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
                 if (screen == target) open(target,clip);
             }
+            /** 播放窗口宽高变化时按新的区域重新适配画面。 */
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) {
                 if (target == screen && ready) fit(player.getVideoWidth(),player.getVideoHeight());
             }
+            /** 纹理即将销毁时解绑视频输出，并告诉系统谁负责释放纹理。 */
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
                 if (screen == target) release();
                 return true;
             }
+            /** 播放器已经把新帧送到纹理，逐帧更新时无需再手动刷新控件。 */
             @Override public void onSurfaceTextureUpdated(SurfaceTexture t) {}
         });
         if (target.isAvailable()) open(target,clip);
     }
 
+    /** 等待播放用的纹理窗口可用，再把视频源和画面输出连接起来。不论执行成功或失败，结束时恢复可操作状态。 */
     private void open(TextureView target, Clip clip) {
         SurfaceTexture texture = target.getSurfaceTexture();
         if (texture == null || player != null) return;
@@ -152,10 +165,12 @@ final class VideoPlayback {
         } catch (Exception e) { fail(); }
     }
 
+    /** 根据音量或静音选项更新播放器音频输出。 */
     private void volume() {
         if (player != null) player.setVolume(silent ? 0 : 1,silent ? 0 : 1);
     }
 
+    /** 按视频宽高和容器尺寸计算显示比例，避免画面被拉伸。 */
     private void fit(int width, int height) {
         if (screen == null || width < 1 || height < 1 || screen.getWidth()<1 || screen.getHeight()<1) return;
         float w=screen.getWidth(), h=screen.getHeight();
@@ -169,6 +184,7 @@ final class VideoPlayback {
         screen.setTransform(matrix);
     }
 
+    /** 切换当前项目的选中状态，随后同步依赖该状态的按钮。 */
     void toggle(long id) {
         if (!ready || id != active) return;
         interacted.run();
@@ -184,6 +200,7 @@ final class VideoPlayback {
         pause.setVisibility(paused ? View.VISIBLE : View.GONE);
     }
 
+    /** 对已准备好的播放器应用用户选择的倍速，并把倍速留给接下来的视频。 */
     boolean speed(boolean enabled) {
         if (!ready || paused || enabled == fast) return false;
         try {
@@ -195,12 +212,14 @@ final class VideoPlayback {
         } catch (RuntimeException unsupported) { return false; }
     }
 
+    /** 将当前播放错误交给宿主展示。 */
     private void fail() {
         ready = false;
         release();
         caption.setText(R.string.video_cannot);
     }
 
+    /** 解绑视频显示目标并释放播放器资源，避免页面退出后继续占用解码器。 */
     void release() {
         seek.removeCallbacks(tick);
         if (screen != null) {
@@ -217,5 +236,6 @@ final class VideoPlayback {
         pause.setVisibility(View.GONE);
     }
 
+    /** 直接返回实例中保存的 completed，读取过程中不重新计算。 */
     boolean finished() { return completed; }
 }

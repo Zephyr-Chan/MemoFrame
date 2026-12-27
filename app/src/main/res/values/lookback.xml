@@ -1,3 +1,4 @@
+<!-- 资源：回看日期及相邻照片。 -->
 <resources>
     <color name="night_base">#101722</color>
     <string name="choose_category">选择回顾范围</string>

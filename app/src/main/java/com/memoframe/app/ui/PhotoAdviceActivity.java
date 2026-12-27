@@ -12,7 +12,8 @@ import com.memoframe.app.media.PhotoSignals;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Offline baseline; it intentionally makes no semantic composition claims. */
+/** 从选片结果生成构图和质量建议，并提供进一步创作入口。
+ * Offline baseline; it intentionally makes no semantic composition claims. */
 public final class PhotoAdviceActivity extends ToolActivity {
     private record Item(Photo photo,PhotoSignals.Result signals,String subjects) {}
     private List<Item> current=List.of();
@@ -22,6 +23,7 @@ public final class PhotoAdviceActivity extends ToolActivity {
     private android.os.CancellationSignal cloud;
     private long filterRevision;
     private boolean loading;
+    /** 创建页面时准备从选片结果生成构图和质量建议。具体入口见 autoLoad。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);title("影像分析与选片");
         status.setText("本地规则分析：先计算清晰度、曝光技术参考，再本地识别主体。 ");
@@ -36,7 +38,9 @@ public final class PhotoAdviceActivity extends ToolActivity {
         action("AI 连接设置",()->startActivity(new android.content.Intent(this,ModelScopeSettingsActivity.class)));
         filterRevision=stores.preferences.getLong("album_rules_revision",0);autoLoad();
     }
+    /** 回到前台后刷新从选片结果生成构图和质量建议。具体入口见 autoLoad。 */
     @Override protected void onResume(){super.onResume();long revision=stores.preferences.getLong("album_rules_revision",0);if(revision!=filterRevision){filterRevision=revision;autoLoad();}else if(!loading)enableActions(true);}
+    /** 按当前相册与授权情况决定是否自动加载选片。 */
     private void autoLoad(){
         if(loading)return;loading=true;enableActions(false);status.setText("正在自动检索已授权相册…");
         current=List.of();cloudNotes.clear();visualResults.clear();TextView pending=PhotoViews.text(this,"正在自动检索相册…",16,0xff77786e);pending.setGravity(android.view.Gravity.CENTER);content(pending);
@@ -44,6 +48,10 @@ public final class PhotoAdviceActivity extends ToolActivity {
             loading=false;if(photos.isEmpty()){enableActions(true);status.setText("暂无可分析照片，请允许系统相册访问或调整筛选；不会自动上传相册。");return;}analyze(photos);
         },error->{loading=false;enableActions(true);status.setText(errorMessage(error));});
     }
+    /**
+     * 读取本轮需要比较的照片，异步分析后按结果显示近似组和可处理记录。
+     * 通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     */
     private void analyze(List<Photo> photos){
         loading=true;enableActions(false);status.setText("正在读取缩略图并分析…");
         run(()->{
@@ -75,6 +83,7 @@ public final class PhotoAdviceActivity extends ToolActivity {
             return results;
         },items->{loading=false;show(items);},error->{loading=false;enableActions(true);status.setText(errorMessage(error));});
     }
+    /** 把本次分析结果与选片预览组合起来，供用户查看建议后继续创作。 */
     private void show(List<Item> items){
         current=List.copyOf(items);cloudNotes.clear();visualResults.clear();
         if(items.isEmpty()){enableActions(true);status.setText("没有可以读取的照片");return;}
@@ -98,6 +107,7 @@ public final class PhotoAdviceActivity extends ToolActivity {
             card.addView(cloudNote);cloudNotes.put(item.photo().id(),cloudNote);
         }
     }
+    /** 把建议保留的照片作为候选传到杂志入口，用户可继续调整选片。 */
     private void createMagazine(){
         if(current.isEmpty()||loading)return;
         List<Item> selected=List.copyOf(current);Item cover=selected.get(0);
@@ -124,6 +134,10 @@ public final class PhotoAdviceActivity extends ToolActivity {
         }).show();
     }
 
+    /**
+     * 把本次主动提交的选片交给视觉模型，根据联网结果更新构图建议。
+     * 通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     */
     private void cloudAnalyze(){
         if(loading||cloud!=null)return;
         var settings=new com.memoframe.app.ai.ModelScopeSettings(this);
@@ -152,6 +166,8 @@ public final class PhotoAdviceActivity extends ToolActivity {
         },message->{if(cloud!=active)return;cloud=null;enableActions(true);status.setText(message);
         },error->{if(cloud!=active)return;cloud=null;enableActions(true);status.setText(errorMessage(error));});
     }
+    /** 失去焦点时，取消尚未完成的任务、清空不再使用的引用。 */
     @Override protected void onPause(){if(cloud!=null){cloud.cancel();cloud=null;}super.onPause();}
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy(){local.cancel();if(cloud!=null)cloud.cancel();super.onDestroy();}
 }

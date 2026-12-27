@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Map;
 
+/** 用拍摄日期生成月历，点击有内容的日期查看照片。 */
 public final class CalendarActivity extends AppCompatActivity {
     private Stores stores;
     private YearMonth month;
@@ -36,6 +37,7 @@ public final class CalendarActivity extends AppCompatActivity {
     private boolean yearMode;
     private CancellationSignal scan;
 
+    /** 从 activity_month.xml 绑定页面控件。关联操作可从 shiftDate、setMode 的调用处定位。 */
     @Override protected void onCreate(Bundle state) {
         getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(state);
@@ -76,6 +78,7 @@ public final class CalendarActivity extends AppCompatActivity {
         }
     }
 
+    /** 页面恢复时重新核对月历和年份切换。具体入口见 showCalendar。 */
     @Override protected void onResume() {
         super.onResume();
         if (scan != null) scan.cancel();
@@ -88,6 +91,7 @@ public final class CalendarActivity extends AppCompatActivity {
         }, signal -> showCalendar(signal, null), error -> showCalendar(current, error));
     }
 
+    /** 显示选定时间段对应的月历。 */
     private void showCalendar(CancellationSignal signal, Exception error) {
         if (scan != signal || signal.isCanceled()) return;
         accessReady = true;
@@ -95,6 +99,7 @@ public final class CalendarActivity extends AppCompatActivity {
         load(month);
     }
 
+    /** 查询当前年份的各月统计，月份格子下钻到所选月份的照片。 */
     private void months() {
         if (!accessReady) return;
         ScreenTasks.run(this, calendar::months, list -> {
@@ -105,6 +110,7 @@ public final class CalendarActivity extends AppCompatActivity {
         }, error -> summary(ScreenTasks.errorMessage(error)));
     }
 
+    /** 读取有照片的年份及各年数量，为长时间跨度选择年份。 */
     private void years() {
         if (!accessReady) return;
         ScreenTasks.run(this, calendar::years, list -> {
@@ -118,8 +124,10 @@ public final class CalendarActivity extends AppCompatActivity {
         }, error -> summary(ScreenTasks.errorMessage(error)));
     }
 
+    /** 打开当前统计模式对应的日期选项。 */
     private void choosePeriod() { if (yearMode) years(); else months(); }
 
+    /** 切换当前显示模式并同步选择控件的状态。 */
     private void setMode(boolean yearly) {
         if (yearMode == yearly) return;
         yearMode = yearly;
@@ -128,10 +136,12 @@ public final class CalendarActivity extends AppCompatActivity {
         load(month);
     }
 
+    /** 同步模式按钮的文字和当前操作。 */
     private void updateModeLabel() {
         ((TextView) findViewById(R.id.month_now)).setText(yearMode ? "月份" : "年份");
     }
 
+    /** 根据日历当前月份或年份查询分布，再填充日期网格与本段统计。 */
     private void load(YearMonth wanted) {
         int token = ++generation;
         month = wanted;
@@ -169,8 +179,10 @@ public final class CalendarActivity extends AppCompatActivity {
         }, failed);
     }
 
+    /** 生成桌面组件的简短摘要。 */
     private void summary(String text) { ((TextView)findViewById(R.id.month_summary)).setText(text); }
 
+    /** 按当前时间尺度前后移动日期。 */
     private void shiftDate(int delta) {
         if (selectedDay == null) selectedDay = LocalDate.now();
         selectedDay = yearMode ? selectedDay.plusYears(delta) : selectedDay.plusMonths(delta);
@@ -179,6 +191,7 @@ public final class CalendarActivity extends AppCompatActivity {
         else updateDateHeader();
     }
 
+    /** 根据当前年份或月份生成标题，检查前后两个方向是否还能继续跳转。 */
     private void updateDateHeader() {
         if (selectedDay == null) return;
         ((TextView)findViewById(R.id.timeline_year_label)).setText("YEAR");
@@ -222,6 +235,10 @@ public final class CalendarActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * 按控件当前尺寸绘制内容，根据选择打开 GalleryActivity。
+     * 通过 Intent 的 date、photo、query 传递这次操作所需参数。
+     */
     private void draw(YearMonth key, Map<LocalDate,Period> days) {
         month = key;
         monthDays = days;
@@ -273,6 +290,7 @@ public final class CalendarActivity extends AppCompatActivity {
         grid.animate().alpha(1f).setDuration(220).start();
     }
 
+    /** 把当前年份分成各月，再根据记录数量决定日期格的着色。 */
     private void drawYear(int year, Map<YearMonth,Period> months) {
         yearMode = true;
         yearMonths = months;
@@ -332,11 +350,13 @@ public final class CalendarActivity extends AppCompatActivity {
         grid.animate().alpha(1f).setDuration(180).start();
     }
 
+    /** 把 month、selectedDay、yearMode 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         if (month != null) state.putString("month",month.toString());
         if (selectedDay != null) state.putString("selectedDay", selectedDay.toString());
         state.putBoolean("yearMode", yearMode);
         super.onSaveInstanceState(state);
     }
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy() { if (scan != null) scan.cancel(); super.onDestroy(); }
 }

@@ -1,3 +1,4 @@
+<!-- 资源：照片查看与详情操作。 -->
 <resources>
     <string name="compare_size">%1$s　%2$s</string>
     <string name="compare_pair">对比</string>

@@ -15,18 +15,21 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/** 把事件和所选照片关联到数据库，按时间提供记忆列表与封面。 */
 public final class MemoryStore {
     private static final String COLUMNS = "id,title,description,tags,start_at,end_at,cover_asset_id,hidden";
     private final MemoryDb db;
     private final MediaLibrary media;
     private final AssetStore assets;
 
+    /** 保存数据库与媒体素材仓库的引用，后续通过标识联查照片与内容。 */
     public MemoryStore(MemoryDb db, MediaLibrary media, AssetStore assets) {
         this.db = db;
         this.media = media;
         this.assets = assets;
     }
 
+    /** 先转义关键词里会被 LIKE 当成通配符的字符，再把搜索条件追加到已有的可见范围上。 */
     public List<MemoryEvent> search(String search) {
         String like = "%" + search.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         return events("SELECT " + COLUMNS + " FROM memory_event WHERE title LIKE ? ESCAPE '\\'"
@@ -35,6 +38,7 @@ public final class MemoryStore {
 
     public record Card(MemoryEvent event, Photo cover, int count, List<Photo> previews, String place) {}
 
+    /** 查询列表卡片所需的摘要和封面。联查 event_asset、photo_place、memory_event。 */
     public List<Card> cards(String search) {
         String term = search.trim();
         List<Card> cards = new ArrayList<>();
@@ -79,12 +83,14 @@ public final class MemoryStore {
         return cards;
     }
 
+    /** 按编号从数据库还原 MemoryEvent 所需字段，供详情或编辑页面重新打开。 */
     public MemoryEvent get(long event) {
         List<MemoryEvent> rows = events("SELECT " + COLUMNS + " FROM memory_event WHERE id=?", id(event));
         if (rows.isEmpty()) throw new IllegalArgumentException("此记忆事件已不存在");
         return rows.get(0);
     }
 
+    /** 取得当前分组的记忆事件。 */
     private List<MemoryEvent> events(String query, String... args) {
         List<MemoryEvent> rows = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery(query, args)) {
@@ -93,15 +99,18 @@ public final class MemoryStore {
         return rows;
     }
 
+    /** 联查事件关联和媒体内容，按事件保存的顺序取回照片，供详情查看与调整封面。 */
     public List<Photo> photos(long event) {
         return media.read("SELECT a.* FROM event_asset e JOIN media_asset a ON a.id=e.asset_id"
                 + " WHERE e.event_id=? ORDER BY e.sort_order,a.captured_at,a.id", id(event));
     }
 
+    /** 列出可供加入的内容。 */
     public List<Photo> selectable() {
         return media.read("SELECT a.* FROM media_asset a WHERE " + MediaLibrary.VISIBLE + " ORDER BY a.captured_at DESC,a.id DESC");
     }
 
+    /** 确定能成为候选的照片来源，按本轮筛选限制结果，交给用户复核后再建事件。 */
     public List<List<Photo>> candidates(boolean includeScreenshots) {
         return EventCandidates.group(media.read("SELECT a.* FROM media_asset a WHERE " + MediaLibrary.VISIBLE
                 + " AND a.time_source<>'ADDED' AND NOT EXISTS(SELECT 1 FROM event_asset e WHERE e.asset_id=a.id)"
@@ -111,6 +120,10 @@ public final class MemoryStore {
                 + " ORDER BY a.captured_at,a.id"));
     }
 
+    /**
+     * 先写入事件的文字与时间，再把所选照片关联到新事件。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public long create(String title, String description, String tags, List<Photo> chosen) throws IOException {
         ContentValues details = details(title, description, tags);
         List<Photo> list = chosen.stream().distinct().sorted(Comparator.comparingLong(Photo::taken).thenComparingLong(Photo::id))
@@ -132,10 +145,15 @@ public final class MemoryStore {
         }
     }
 
+    /** 按事件编号修改标题、说明和标签，保留原有照片关系。 */
     public void update(long event, String title, String description, String tags) {
         db.getWritableDatabase().update("memory_event", details(title, description, tags), "id=?", new String[]{id(event)});
     }
 
+    /**
+     * 先检查事件是否存在，为新照片准备持久副本，再写入关联并更新事件摘要。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void add(long event, List<Photo> additions) throws IOException {
         get(event);
         try (var copy = assets.prepare(additions)) {
@@ -153,6 +171,7 @@ public final class MemoryStore {
         }
     }
 
+    /** 将选中照片设为事件封面，供时间线与详情共用。 */
     public void setCover(long event, long photo) {
         SQLiteDatabase sql = db.getWritableDatabase();
         if (DatabaseUtils.longForQuery(sql, "SELECT count(*) FROM event_asset WHERE event_id=? AND asset_id=?",
@@ -163,6 +182,10 @@ public final class MemoryStore {
         sql.update("memory_event", values, "id=?", new String[]{id(event)});
     }
 
+    /**
+     * 按事件和照片两个编号删除关联，按剩余照片重新检查该事件的日期和封面。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void remove(long event, long photo) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -176,6 +199,10 @@ public final class MemoryStore {
         }
     }
 
+    /**
+     * 将选定事件的照片合并到保留事件，更新关联和事件摘要。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void merge(long from, long target) {
         if (from == target) throw new IllegalArgumentException("请选择其他记忆事件");
         get(target);
@@ -195,6 +222,10 @@ public final class MemoryStore {
         }
     }
 
+    /**
+     * 把用户选中的照片拆成独立事件，原事件保留其余照片。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public long split(long from, String title, String description, String tags, List<Photo> subset) {
         ContentValues values = details(title, description, tags);
         SQLiteDatabase sql = db.getWritableDatabase();
@@ -220,10 +251,12 @@ public final class MemoryStore {
         }
     }
 
+    /** 按标识删除指定记录。 */
     public void delete(long event) {
         db.getWritableDatabase().delete("memory_event", "id=?", new String[]{id(event)});
     }
 
+    /** 按事件的隐藏状态控制回顾和提醒候选。 */
     public void hidden(long event, boolean hide) {
         ContentValues values = new ContentValues();
         values.put("hidden", hide);
@@ -231,6 +264,7 @@ public final class MemoryStore {
         db.getWritableDatabase().update("memory_event", values, "id=?", new String[]{id(event)});
     }
 
+    /** 以原有照片的排序末尾为起点追加，保留旧照片的排列顺序。 */
     public void append(SQLiteDatabase sql, long event, List<Photo> list) {
         long order = DatabaseUtils.longForQuery(sql,
                 "SELECT coalesce(max(sort_order)+1, 0) FROM event_asset WHERE event_id=?", new String[]{id(event)});
@@ -243,6 +277,7 @@ public final class MemoryStore {
         }
     }
 
+    /** 按当前关联照片重新计算事件日期、数量和封面信息。 */
     public void refresh(SQLiteDatabase sql, long event) {
         List<Photo> photos = photos(event);
         ContentValues update = new ContentValues();
@@ -257,6 +292,7 @@ public final class MemoryStore {
         sql.update("memory_event", update, "id=?", new String[]{id(event)});
     }
 
+    /** 先写入事件主体取得新行号，再用行号连接照片和事件，保存选片顺序。 */
     private long insert(SQLiteDatabase sql, ContentValues values, List<Photo> list) {
         values.put("start_at", list.stream().mapToLong(Photo::taken).min().orElseThrow());
         values.put("end_at", list.stream().mapToLong(Photo::taken).max().orElseThrow());
@@ -267,6 +303,7 @@ public final class MemoryStore {
         return event;
     }
 
+    /** 收集所选照片的拍摄时间、来源和文件属性，在详情面板按可用字段逐项列出。 */
     private static ContentValues details(String title, String description, String tags) {
         String normalized = title.trim();
         if (normalized.isEmpty() || normalized.codePointCount(0, normalized.length()) > 80) {
@@ -280,6 +317,7 @@ public final class MemoryStore {
         return values;
     }
 
+    /** 检查照片是否属于回访记录，保护重拍对照所依赖的关联。 */
     private static void requireNotRevisit(SQLiteDatabase sql, long event, long photo) {
         if (DatabaseUtils.longForQuery(sql, "SELECT count(*) FROM revisit_record WHERE event_id=?"
                 + " AND (reference_asset_id=? OR new_asset_id=?)", new String[]{id(event), id(photo), id(photo)}) != 0) {
@@ -287,5 +325,6 @@ public final class MemoryStore {
         }
     }
 
+    /** 把一条记录的数值编号转换为 SQL 占位符需要的字符串参数。 */
     private static String id(long id) { return Long.toString(id); }
 }

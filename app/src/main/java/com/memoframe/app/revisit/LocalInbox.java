@@ -10,7 +10,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-/** Small persistent inbox for events that already happen on this device. */
+/** 维护设备上的提醒列表、未读数和已读标记。
+ * Small persistent inbox for events that already happen on this device. */
 public final class LocalInbox {
     public static final String RECALL = "recall";
     public static final String CREATION = "creation";
@@ -24,10 +25,12 @@ public final class LocalInbox {
     public record Notice(String id, String category, String title, String body, long createdAt,
                          boolean read, String destination, String dedupeKey) {}
 
+    /** 从传入的页面取得应用上下文，供 LocalInbox 后续访问系统资源。 */
     public LocalInbox(Context context) {
         preferences = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    /** 先检查这一类提醒是否启用，再在同一个锁内读取旧提醒、加入新消息并保存。 */
     public Notice add(String category, String title, String body, String destination, String dedupeKey) {
         if (!enabled(category)) return null;
         synchronized (LOCK) {
@@ -42,18 +45,22 @@ public final class LocalInbox {
         }
     }
 
+    /** 构建当前数据对应的列表。 */
     public List<Notice> list() {
         synchronized (LOCK) { return Collections.unmodifiableList(read()); }
     }
 
+    /** 只统计还没标成已读的提醒，供个人中心更新未读角标。 */
     public int unreadCount() {
         synchronized (LOCK) { return (int) read().stream().filter(item -> !item.read()).count(); }
     }
 
+    /** 把指定提醒的状态改为已读。 */
     public void markRead(String id) {
         updateRead(id, true);
     }
 
+    /** 把当前收件箱的未读提醒统一标记为已读。 */
     public void markAllRead() {
         synchronized (LOCK) {
             List<Notice> result = new ArrayList<>();
@@ -63,29 +70,37 @@ public final class LocalInbox {
         }
     }
 
+    /** 在提醒列表的同步锁内移除本机收件箱内容。 */
     public void clear() {
         synchronized (LOCK) { preferences.edit().remove(ITEMS).apply(); }
     }
 
+    /** 从保存的偏好中判断该选项是否打开。 */
     public boolean enabled(String category) {
         return preferences.getBoolean("enabled_" + category, true);
     }
 
+    /** 将用户选择的开关状态保存到本机。 */
     public void setEnabled(String category, boolean enabled) {
         preferences.edit().putBoolean("enabled_" + category, enabled).apply();
     }
 
+    /** 读取免打扰开始时刻。 */
     public int quietStart() { return preferences.getInt("quiet_start", -1); }
+    /** 读取免打扰结束时刻。 */
     public int quietEnd() { return preferences.getInt("quiet_end", -1); }
 
+    /** 保存提醒静默时段的起止时间。 */
     public void setQuietHours(int startMinute, int endMinute) {
         preferences.edit().putInt("quiet_start", startMinute).putInt("quiet_end", endMinute).apply();
     }
 
+    /** 移除已有的静默时段配置。 */
     public void clearQuietHours() {
         preferences.edit().remove("quiet_start").remove("quiet_end").apply();
     }
 
+    /** 用当前本地时间和免打扰边界判断是否应暂停提醒。 */
     public boolean quietNow(java.time.LocalTime time) {
         int start = quietStart(), end = quietEnd();
         if (start < 0 || end < 0 || start == end) return false;
@@ -93,6 +108,7 @@ public final class LocalInbox {
         return start < end ? now >= start && now < end : now >= start || now < end;
     }
 
+    /** 按传入编号修改指定提醒的已读状态，全量操作也沿用这个入口。 */
     private void updateRead(String id, boolean isRead) {
         synchronized (LOCK) {
             List<Notice> result = new ArrayList<>();
@@ -103,6 +119,7 @@ public final class LocalInbox {
         }
     }
 
+    /** 从 JSON 中取出 LocalInbox 的持久化字段，按保存时的结构重新建立对象。 */
     private List<Notice> read() {
         List<Notice> result = new ArrayList<>();
         JSONArray items;
@@ -118,6 +135,7 @@ public final class LocalInbox {
         return result;
     }
 
+    /** 将每条提醒编码为 JSON 并合成数组，写回偏好文件以便离开页面后保留状态。 */
     private void write(List<Notice> items) {
         JSONArray rows = new JSONArray();
         for (Notice item : items) {

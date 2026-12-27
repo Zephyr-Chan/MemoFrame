@@ -1,1 +1,2 @@
+<!-- 控件背景：弹层。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/surface" /><corners android:topLeftRadius="30dp" android:topRightRadius="30dp" /></shape>

@@ -5,10 +5,16 @@ import com.memoframe.app.data.Stores;
 import com.memoframe.app.media.Photo;
 import java.util.List;
 
-/** Clearly labeled fictional examples use only bundled, licensed images. */
+/** 在本机数据库增删示例动态，方便游客体验与课堂演示。
+ * Clearly labeled fictional examples use only bundled, licensed images. */
 public final class SocialExamples {
     private final Stores stores;
+    /** 初始化 SocialExamples，将本机数据仓库保存在实例中。 */
     public SocialExamples(Stores stores){this.stores=stores;}
+    /**
+     * 加入当前集合。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public synchronized void add() throws java.io.IOException {
         stores.demo.loadExpanded(java.time.LocalDate.now());
         List<Photo> photos=stores.media.read("SELECT a.* FROM media_asset a WHERE a.private_path LIKE 'assets/demo-v1/%' ORDER BY a.id");
@@ -45,6 +51,10 @@ public final class SocialExamples {
         }finally{sql.endTransaction();}
         stores.preferences.edit().putBoolean("social_examples_initialized",true).apply();
     }
+    /**
+     * 移除本机演示动态及其附属记录，保留用户自行创建的帖子。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public synchronized void remove(){
         var sql=stores.db.getWritableDatabase();sql.beginTransaction();
         try{sql.delete("social_post","is_demo=1",null);sql.delete("social_friend","owner_id=? AND friend_id LIKE 'demo:%'",new String[]{SocialStore.SELF});sql.setTransactionSuccessful();}

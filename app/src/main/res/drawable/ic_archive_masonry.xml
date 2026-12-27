@@ -1,0 +1,6 @@
+<!-- 矢量图标：瀑布流。路径使用统一的视口坐标，按控件尺寸缩放。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="21dp" android:height="21dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeWidth="1.8" android:strokeColor="#34364A" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="@android:color/transparent" android:pathData="M4,3H10V12H4Z M4,16H10V21H4Z M14,3H20V8H14Z M14,12H20V21H14Z"/>
+</vector>

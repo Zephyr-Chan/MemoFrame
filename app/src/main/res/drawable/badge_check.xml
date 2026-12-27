@@ -1,3 +1,4 @@
+<!-- 控件背景：勾选标记。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="@color/accent" />
     <stroke android:width="2dp" android:color="@color/on_accent" />

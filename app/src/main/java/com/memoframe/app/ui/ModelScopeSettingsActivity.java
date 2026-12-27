@@ -10,10 +10,12 @@ import android.widget.ScrollView;
 import com.memoframe.app.ai.ModelScopeClient;
 import com.memoframe.app.ai.ModelScopeSettings;
 
+/** 编辑读图服务配置，把用户设置提交给本机配置层。 */
 public final class ModelScopeSettingsActivity extends ToolActivity {
     private EditText token,model;
     private ModelScopeSettings settings;
     private CancellationSignal request;
+    /** 绑定读图配置与模型测试按钮。具体入口见 perform。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);title("AI 连接 · ModelScope");settings=new ModelScopeSettings(this);
         status.setText("本机凭据加密保存。模型在目录中可见，不代表当前有可用推理提供方。");
@@ -31,6 +33,7 @@ public final class ModelScopeSettingsActivity extends ToolActivity {
         action("清除本机凭据",()->{settings.clear();token.setText("");model.setText("");status.setText("本机 AI 连接已清除");});
     }
     private record Result(java.util.List<String> models,String text){}
+    /** 读取用户刚输入的模型配置，根据本次是保存还是连通性测试决定后续动作。 */
     private void perform(int mode){
         String secret=token.getText().toString(),id=model.getText().toString().trim();request=new CancellationSignal();CancellationSignal active=request;
         enableActions(false);status.setText(mode==1?"正在读取模型目录…":mode==2?"正在测试内置演示图…":"正在保存…");
@@ -50,5 +53,6 @@ public final class ModelScopeSettingsActivity extends ToolActivity {
             }else status.setText(result.text());
         },error->{enableActions(true);token.setText("");status.setText(errorMessage(error));});
     }
+    /** 离开设置页时处理本次模型配置页面的临时状态。 */
     @Override protected void onPause(){if(request!=null)request.cancel();super.onPause();}
 }

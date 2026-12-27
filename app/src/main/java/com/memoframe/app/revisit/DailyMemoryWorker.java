@@ -23,20 +23,24 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.TimeUnit;
 
+/** 由 WorkManager 定期查找可回顾的记忆并按偏好发送提醒。 */
 public final class DailyMemoryWorker extends Worker {
     private static final String WORK = "daily-memory";
     private static final String CHANNEL = "memory-recalls";
 
+    /** 将上下文和布局参数传给父控件，沿用 Android 默认的创建流程。 */
     public DailyMemoryWorker(@NonNull Context context, @NonNull WorkerParameters parameters) {
         super(context, parameters);
     }
 
+    /** 向 WorkManager 提交周期任务，让系统按设备条件安排后台回顾检查。 */
     public static void schedule(Context context) {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,
                 new PeriodicWorkRequest.Builder(DailyMemoryWorker.class, 24, TimeUnit.HOURS)
                         .setInputData(new androidx.work.Data.Builder().putBoolean("daily", true).build()).build());
     }
 
+    /** 定期任务触发时检查当天的回顾条件，按用户偏好处理通知并报告任务结果。 */
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         Stores stores = Stores.get(context);
@@ -62,6 +66,7 @@ public final class DailyMemoryWorker extends Worker {
         return Result.success();
     }
 
+    /** 检查当天是否已经提醒，避免重复执行任务时再次打扰用户。 */
     private static void notifyOnce(Context context, Stores stores, LocalDate now, int count) {
         if (!stores.preferences.getBoolean(Recalls.ENABLED, true) || !stores.preferences.getBoolean(Recalls.REMIND, false)
                 || now.toString().equals(stores.preferences.getString("last_recall_notice", ""))) return;

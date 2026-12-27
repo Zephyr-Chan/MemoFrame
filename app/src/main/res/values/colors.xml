@@ -1,3 +1,4 @@
+<!-- 资源：应用颜色及日夜模式下的同名覆盖值。 -->
 <resources>
     <color name="timeline_paper">#F6F7FA</color>
     <color name="timeline_ink">#20232B</color>

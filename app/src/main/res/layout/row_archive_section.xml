@@ -1,3 +1,4 @@
+<!-- 布局：作品档案的分组标题。 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/archive_section_title" android:layout_width="match_parent" android:layout_height="wrap_content"
     android:paddingStart="9dp" android:paddingTop="16dp" android:paddingBottom="8dp"

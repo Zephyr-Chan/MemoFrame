@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/** 以应用上下文共享数据库和业务对象，让页面复用同一组数据入口。 */
 public final class Stores {
     public final MemoryDb db;
     public final VideoStore videos;
@@ -66,10 +67,12 @@ public final class Stores {
         return thread;
     });
 
+    /** 从应用对象取得共享的 Stores，多个 Activity 访问同一组仓库。 */
     public static Stores get(Context context) {
         return ((MemoFrameApp) context.getApplicationContext()).stores();
     }
 
+    /** 先用应用上下文建立共享数据库入口，再把它和素材仓库传给各模块。 */
     public Stores(MemoFrameApp app) {
         this.app = app;
         db = new MemoryDb(app);

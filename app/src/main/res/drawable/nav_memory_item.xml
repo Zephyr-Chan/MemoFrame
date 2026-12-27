@@ -1,3 +1,4 @@
+<!-- 控件背景：记忆导航项。 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true"><shape><solid android:color="#EAE4FF" /><corners android:radius="30dp" /></shape></item>
     <item android:drawable="@android:color/transparent" />

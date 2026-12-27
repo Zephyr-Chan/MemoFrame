@@ -8,18 +8,22 @@ import java.util.*;
 import java.time.YearMonth;
 import static com.memoframe.app.ui.PhotoViews.*;
 
+/** 按城市整理拍摄日期和封面，从统计条目进入相应照片。 */
 public final class CityJournalActivity extends ToolActivity {
     private static final class City {
         final String key,title;
         final List<Photo> photos=new ArrayList<>();
         final TreeSet<java.time.LocalDate> days=new TreeSet<>();
         final TreeMap<Integer,Integer> years=new TreeMap<>();
+        /** 初始化 City，将key、标题保存在实例中。 */
         City(String key,String title){this.key=key;this.title=title;}
+        /** 加入当前集合。 */
         void add(Photo photo){
             photos.add(photo);
             if(days.add(photo.date()))years.merge(photo.date().getYear(),1,Integer::sum);
         }
     }
+    /** 绑定城市首次和最近拍摄日。可从「城市手账」定位这段界面代码。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);title("城市手账");status.setText("正在汇总你的足迹…");
         run(()->{
@@ -36,6 +40,10 @@ public final class CityJournalActivity extends ToolActivity {
             return rows;
         },this::show);
     }
+    /**
+     * 统计有记录的城市数，再为每个城市绑定封面、初访时间和年度分布。
+     * 通过 Intent 的 ids、photo、safe_browse 传递这次操作所需参数。
+     */
     private void show(List<City> rows){
         status.setText(rows.size()+" 座城市  ·  同一天在同一城市只计一次");
         var scroll=new ScrollView(this);var list=column(this);scroll.addView(list);content(scroll);

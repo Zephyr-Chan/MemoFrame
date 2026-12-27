@@ -1,0 +1,5 @@
+<!-- 资源用途：档案工具的状态颜色。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true" android:color="@color/accent"/>
+    <item android:color="@color/muted"/>
+</selector>

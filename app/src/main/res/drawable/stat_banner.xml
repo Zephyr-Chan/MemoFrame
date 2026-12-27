@@ -1,3 +1,4 @@
+<!-- 控件背景：统计横幅。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient android:angle="315" android:startColor="#345677" android:endColor="#101C32"/>
     <corners android:radius="26dp"/>

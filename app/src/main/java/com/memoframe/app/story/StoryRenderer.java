@@ -14,6 +14,7 @@ import android.os.CancellationSignal;
 import com.memoframe.app.media.PhotoBitmaps;
 import java.io.IOException;
 
+/** 按故事模板把照片与文字合成到 Canvas。 */
 public final class StoryRenderer {
     private static final int PAPER = Color.rgb(248, 246, 240);
     private static final int INK = Color.rgb(35, 43, 36);
@@ -21,8 +22,13 @@ public final class StoryRenderer {
     private final Context context;
     private final Paint photoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
+    /** 从传入的页面取得应用上下文，供 StoryRenderer 后续访问系统资源。 */
     public StoryRenderer(Context context) { this.context = context.getApplicationContext(); }
 
+    /**
+     * 依据所选模板决定主图与文字占用区域，在画布上合成故事页。
+     * 通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     */
     public Bitmap render(Story story, int maxEdge, CancellationSignal signal) throws IOException {
         PosterLayout layout = PosterLayout.valueOf(story.posterLayout());
         VisualStyle style = VisualStyle.valueOf(story.visualStyle());
@@ -59,6 +65,7 @@ public final class StoryRenderer {
         }
     }
 
+    /** 绘制一张主图带若干配图的版式。通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。 */
     private void heroGroup(Canvas canvas, Story story, float scale, CancellationSignal signal,
                            VisualStyle style, int ink, int accent) throws IOException {
         Story.Item hero = story.items().get(0);
@@ -74,6 +81,7 @@ public final class StoryRenderer {
         }
     }
 
+    /** 先确定主视觉占据的区域，再按照片数量切分剩余图框，为标题和边距留出固定空间。 */
     private void heroCollage(Canvas canvas, Story story, float scale, CancellationSignal signal,
                              VisualStyle style, int ink, int accent) throws IOException {
         Story.Item hero = story.items().get(0);
@@ -93,6 +101,7 @@ public final class StoryRenderer {
         }
     }
 
+    /** 按两列计算各图的可用宽度与排列位置，每一张沿用当前模板的裁切和边框。 */
     private void doubleColumn(Canvas canvas, Story story, float scale, CancellationSignal signal,
                               VisualStyle style, int ink, int accent) throws IOException {
         for (int i = 0; i < story.items().size(); i++) {
@@ -105,6 +114,7 @@ public final class StoryRenderer {
         }
     }
 
+    /** 按当前色调、取景和模板边框生成一个图块，保存画布状态供下一块继续绘制。 */
     private void styledPhoto(Canvas canvas, Story.Item item, RectF box, float scale, VisualStyle style) throws IOException {
         RectF image = new RectF(box);
         if (style == VisualStyle.POLAROID) {
@@ -127,6 +137,7 @@ public final class StoryRenderer {
         }
     }
 
+    /** 预留正文宽度，再按字体大小和可用行数将说明排到照片旁边。 */
     private static void caption(Canvas canvas, Story.Item item, float x, float y, int width,
                                 VisualStyle style, int ink, int accent, int maxLines) {
         Typeface body = style == VisualStyle.POLAROID
@@ -137,6 +148,7 @@ public final class StoryRenderer {
         if (!item.caption().isBlank()) text(canvas, item.caption(), x, y + 24, width, 22, ink, maxLines, body);
     }
 
+    /** 根据当前样式准备画布底色。 */
     private static int background(VisualStyle style) {
         return switch (style) {
             case PAPER -> PAPER;
@@ -145,9 +157,12 @@ public final class StoryRenderer {
         };
     }
 
+    /** 选择与模板相配的正文颜色。 */
     private static int ink(VisualStyle style) { return style == VisualStyle.CINEMA ? 0xFFF5F0E7 : INK; }
+    /** 读取当前主题的强调色。 */
     private static int accent(VisualStyle style) { return style == VisualStyle.CINEMA ? 0xFFD8B878 : ACCENT; }
 
+    /** 按编辑时保存的取景参数绘制照片，将可见范围限制在图片框内。绘制结束后在 finally 中释放本次生成的中间位图。 */
     private void drawPhoto(Canvas canvas, Story.Item item, RectF box, float scale) throws IOException {
         Bitmap source = PhotoBitmaps.decode(context.getContentResolver(), item.photo().uri(context.getFilesDir()),
                 Math.max(256, Math.min(1800, Math.round(Math.max(box.width(), box.height()) * scale * 1.3f))));

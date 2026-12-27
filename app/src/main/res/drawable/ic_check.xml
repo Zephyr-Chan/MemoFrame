@@ -1,3 +1,4 @@
+<!-- 矢量图标：确认。路径使用统一的视口坐标，按控件尺寸缩放。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="22dp" android:height="22dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path android:pathData="M4,12 L10,18 L20,6" android:strokeWidth="2.2" android:strokeLineCap="round"

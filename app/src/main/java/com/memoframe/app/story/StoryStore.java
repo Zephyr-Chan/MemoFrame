@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** 保存可继续编辑的故事草稿和已发布的作品记录。 */
 public final class StoryStore {
     private final MemoryDb db;
     private final AssetStore assets;
@@ -26,12 +27,14 @@ public final class StoryStore {
     public record Draft(long id, String title, String template, long updated, Photo cover) {}
     public record Export(long id, long story, String title, Uri uri, String mime, long created) {}
 
+    /** 保存数据库与媒体素材仓库的引用，后续通过标识联查照片与内容。 */
     public StoryStore(MemoryDb db, AssetStore assets, MediaLibrary media) {
         this.db = db;
         this.assets = assets;
         this.media = media;
     }
 
+    /** 检查模板允许的照片张数与顺序，再创建可继续编辑的故事初稿。 */
     public long create(long event, String title, String template, List<Photo> sources) throws IOException {
         // Manual picks retain their order. Only events need automatic selection.
         List<Photo> selected = event > 0 ? representative(sources, template) : sources;
@@ -41,6 +44,10 @@ public final class StoryStore {
                 PosterLayout.HERO_GROUP.name(), VisualStyle.PAPER.name(), items));
     }
 
+    /**
+     * 保存本次编辑使用的照片顺序和版式参数，重新打开草稿时按记录恢复。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public long save(Story draft) throws IOException {
         String title = draft.title().trim();
         if (title.isEmpty() || title.codePointCount(0, title.length()) > 80) {
@@ -98,6 +105,10 @@ public final class StoryStore {
         }
     }
 
+    /**
+     * 按编号从数据库还原 Story 所需字段，供详情或编辑页面重新打开。
+     * 联查 creation_project、creation_item、media_asset，以占位参数限制查询范围。
+     */
     public Story get(long project) {
         SQLiteDatabase sql = db.getReadableDatabase();
         try (Cursor header = sql.rawQuery("SELECT event_id,title,template,poster_layout,visual_style FROM creation_project WHERE id=?", new String[]{id(project)});
@@ -112,6 +123,10 @@ public final class StoryStore {
         }
     }
 
+    /**
+     * 按保存记录读取可继续编辑的草稿。
+     * 联查 creation_project、creation_item、media_asset。
+     */
     public List<Draft> drafts() {
         List<Draft> result = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT p.id AS project_id,p.title,p.template,"
@@ -126,6 +141,7 @@ public final class StoryStore {
         return result;
     }
 
+    /** 记录这次导出的媒体地址和所属作品标识，作品档案可以据此重新打开成品。 */
     public void recordExport(long story, Uri uri, String mime) {
         SQLiteDatabase sql = db.getWritableDatabase();
         ContentValues values = new ContentValues();
@@ -139,6 +155,7 @@ public final class StoryStore {
         sql.insertOrThrow("export_record", null, values);
     }
 
+    /** 从导出记录读出作品的显示信息和保存地址，供预览与分享共用同一项。 */
     public List<Export> exports() {
         List<Export> result = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT e.id,e.project_id,coalesce(p.title,'已导出作品'),e.output_uri,"
@@ -162,6 +179,7 @@ public final class StoryStore {
         return result;
     }
 
+    /** 根据候选和模板需要的数量取得能代表故事的选片，交给草稿按模板顺序绑定。 */
     private List<Photo> representative(List<Photo> sources, String template) {
         List<Photo> ordered = sources.stream().distinct().sorted(Comparator.comparingLong(Photo::taken)
                 .thenComparingLong(Photo::id)).collect(Collectors.toList());
@@ -193,10 +211,12 @@ public final class StoryStore {
         return chosen;
     }
 
+    /** 核对所选照片数量是否符合模板限制。 */
     private static void validateCount(String template, int count) {
         StoryTemplate layout = StoryTemplate.valueOf(template);
         if (!layout.accepts(count)) throw new IllegalArgumentException("所需照片数量为 " + layout.label());
     }
 
+    /** 把一条记录的数值编号转换为 SQL 占位符需要的字符串参数。 */
     private static String id(long id) { return Long.toString(id); }
 }

@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
+/** 编辑杂志选片与排版，预览后交给渲染模块制作成品。 */
 public final class MagazineActivity extends ToolActivity {
     private long issue;
     private Magazine magazine;
@@ -30,11 +31,14 @@ public final class MagazineActivity extends ToolActivity {
     private ViewPager2 pager;
     private androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback pageCallback;
 
+    /** 构造打开 MagazineActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static Intent open(android.content.Context context) { return new Intent(context, MagazineActivity.class); }
+    /** 读取持久化记录的各个字段，将它们还原为本机数据对象。 */
     public static Intent read(android.content.Context context, long issue) {
         return new Intent(context, MagazineActivity.class).putExtra("issue", issue);
     }
 
+    /** 从 Intent 读出入口参数，初始化期刊列表及上次页码。关联操作可从 list、reader 的调用处定位。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         issue = state == null ? getIntent().getLongExtra("issue", 0) : state.getLong("issue", 0);
@@ -47,22 +51,26 @@ public final class MagazineActivity extends ToolActivity {
         else reader(0);
     }
 
+    /** 每次返回前台都调用 list，保证显示的是本次返回时的内容。 */
     @Override protected void onResume() {
         super.onResume();
         if (issue == 0) list();
     }
 
+    /** 把 issue、range_start、range_end 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong("issue", issue);
         if(lastRange!=null){state.putString("range_start",lastRange.start().toString());state.putString("range_end",lastRange.end().toString());}
         super.onSaveInstanceState(state);
     }
 
+    /** 组件销毁前，注销监听、清空不再使用的引用。 */
     @Override protected void onDestroy() {
         if (pager != null && pageCallback != null) pager.unregisterOnPageChangeCallback(pageCallback);
         super.onDestroy();
     }
 
+    /** 读取本机已保存的各期期刊，将封面和继续编辑入口绑定成列表。可从「杂志册」、「按相册和时间选片」定位这段界面代码。 */
     private void list() {
         title("杂志册");
         clearActions();
@@ -83,6 +91,7 @@ public final class MagazineActivity extends ToolActivity {
         });
     }
 
+    /** 读取所选相册的范围，再从相册中挑选可用于新期刊的照片。 */
     private void selectAlbum() {
         run(() -> stores.magazines.albums(), albums -> {
             List<String> choices = new java.util.ArrayList<>();
@@ -94,6 +103,7 @@ public final class MagazineActivity extends ToolActivity {
         });
     }
 
+    /** 记录用户指定的起止日期，再从当前相册筛选可排版照片。 */
     private void selectRange(String album) {
         if (lastRange == null) lastRange = new com.memoframe.app.revisit.ReviewRange(LocalDate.now().minusMonths(3), LocalDate.now());
         DateRangeDialog.show(this, album.isEmpty() ? "筛选全部相册" : album, lastRange, "筛选照片", range -> {
@@ -120,6 +130,7 @@ public final class MagazineActivity extends ToolActivity {
         });
     }
 
+    /** 显示创建期刊的名称输入框，确认后用已选相册和日期生成新刊。 */
     private void createTitle(String album, long start, long end, List<Photo> selected) {
         EditText title = new EditText(this);
         title.setSingleLine(true);
@@ -133,6 +144,7 @@ public final class MagazineActivity extends ToolActivity {
                         })).show();
     }
 
+    /** 恢复当前阅读页，显示预览，并根据是否在第一页或末页决定翻页按钮可用状态。 */
     private void reader(int initialPage) {
         run(() -> stores.magazines.get(issue), data -> {
             magazine = data;
@@ -146,6 +158,7 @@ public final class MagazineActivity extends ToolActivity {
             pager.setCurrentItem(index, false);
             status.setText(pageLabel(index, data.pages().size()));
             pageCallback = new ViewPager2.OnPageChangeCallback() {
+                /** 在页码变化时记录新位置，后续操作以这页的内容为准。 */
                 @Override public void onPageSelected(int position) { status.setText(pageLabel(position, data.pages().size())); }
             };
             pager.registerOnPageChangeCallback(pageCallback);
@@ -163,6 +176,7 @@ public final class MagazineActivity extends ToolActivity {
         });
     }
 
+    /** 读取当前页的标题、照片和说明作为初值，提交后重新打开同一页。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void editCurrentPage() {
         if (magazine == null || pager == null) return;
         Magazine.Page page = magazine.pages().get(pager.getCurrentItem());
@@ -185,6 +199,7 @@ public final class MagazineActivity extends ToolActivity {
         dialog.show();
     }
 
+    /** 根据输入目的创建编辑控件。 */
     private EditText input(String hint, String value, boolean multiline) {
         EditText input = new EditText(this);
         input.setHint(hint);
@@ -194,6 +209,7 @@ public final class MagazineActivity extends ToolActivity {
         return input;
     }
 
+    /** 用当前刊名预填编辑框，保存后让阅读区重新显示新名称。 */
     private void editIssueTitle() {
         EditText name = input("杂志标题", magazine.title(), false);
         new AlertDialog.Builder(this).setTitle("编辑杂志名称").setView(name).setNegativeButton("取消", null)
@@ -203,11 +219,13 @@ public final class MagazineActivity extends ToolActivity {
                 }, saved -> reader(pager.getCurrentItem()))).show();
     }
 
+    /** 列出当前成品可用的输出格式。 */
     private void exportMenu() {
         new AlertDialog.Builder(this).setTitle("导出整本杂志")
                 .setItems(new String[]{"朋友圈长图 · 单张 JPEG", "翻页文档 · 多页 PDF"}, (dialog, which) -> export(which == 1)).show();
     }
 
+    /** 以已打开的这期杂志为输入，按用户指定的格式渲染页面，完成后再显示打开和分享入口。 */
     private void export(boolean pdf) {
         enableActions(false);
         status.setText(pdf ? "正在排版多页 PDF…" : "正在拼合杂志长图…");
@@ -228,6 +246,7 @@ public final class MagazineActivity extends ToolActivity {
         }, error -> { enableActions(true); status.setText(errorMessage(error)); });
     }
 
+    /** 将当前内容通过系统分享入口发送。分享时给接收方临时读取权，避免把应用私有路径直接当文件名传出。 */
     private void share(android.net.Uri uri, String mime) {
         Intent intent = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -237,26 +256,35 @@ public final class MagazineActivity extends ToolActivity {
 
     private final class PageAdapter extends RecyclerView.Adapter<PageHolder> {
         private final Magazine data;
+        /** 初始化 PageAdapter，将data保存在实例中。 */
         PageAdapter(Magazine data) { this.data = data; }
+        /** 为编辑杂志选片与排版创建列表行，由 ViewHolder 保存控件引用，滚动复用时只需换数据。 */
         @Override public PageHolder onCreateViewHolder(ViewGroup parent, int type) {
             MagazinePageView page = new MagazinePageView(parent.getContext(), data, data.pages().get(type));
             page.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
             return new PageHolder(page);
         }
+        /** 取当前位置的列表记录重新填充复用的卡片。 */
         @Override public void onBindViewHolder(PageHolder holder, int position) { holder.bind(data.pages().get(position)); }
+        /** 按当前位置区分不同类型的行，决定应创建哪一种布局。 */
         @Override public int getItemViewType(int position) { return position; }
+        /** 返回适配器当前可展示的条目数，供列表测量和滚动。 */
         @Override public int getItemCount() { return data.pages().size(); }
     }
 
     private static final class PageHolder extends RecyclerView.ViewHolder {
+        /** 保存列表行的控件和操作入口，数据变化时复用这行的视图。 */
         PageHolder(View view) { super(view); }
+        /** 将当前数据绑定到目标对象。 */
         void bind(Magazine.Page page) { ((MagazinePageView) itemView).setContentDescription(page.title() + " · 第 " + (page.order() + 1) + " 页"); }
     }
 
+    /** 生成包含当前页序号的提示。 */
     private String pageLabel(int position, int total) {
         return "第 " + (position + 1) + " / " + total + " 页  ·  左右滑动翻阅";
     }
 
+    /** 格式化当前日期。 */
     private static String date(long time) {
         return java.time.Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE);
     }

@@ -6,12 +6,14 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import com.memoframe.app.data.Stores;
 
+/** 底栏入口。按标签切换 Fragment，恢复选中项时沿用已保存的页面状态。 */
 public final class MainActivity extends AppCompatActivity {
     private final int[] navigation = {R.id.nav_discover, R.id.nav_community, R.id.nav_library, R.id.nav_memory, R.id.nav_create};
     private int selected;
     private Fragment pendingPage;
     private int pendingTab;
 
+    /** 先恢复主题并加载主布局，再绑定底栏。首次进入按 Intent 选择内容，重建时只还原已选标签，已有的 Fragment 由系统恢复。 */
     @Override protected void onCreate(Bundle state) {
         int night = Stores.get(this).preferences.getInt("theme_index", 0);
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(switch (night) {
@@ -48,6 +50,7 @@ public final class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** 先将目标下标限制在五个标签内，再通过 switch 创建对应的 Fragment，最后交给 show 切换。 */
     public void open(int tab) {
         tab = Math.max(0, Math.min(navigation.length - 1, tab));
         Fragment fragment = switch (tab) {
@@ -60,10 +63,12 @@ public final class MainActivity extends AppCompatActivity {
         show(tab, fragment);
     }
 
+    /** 直接切到图库的样片模式，供没有本机照片的游客演示。 */
     public void openDemoLibrary() {
         show(2, com.memoframe.app.ui.LibraryFragment.demo());
     }
 
+    /** 已有主界面收到另一条 Intent 时读取最新标签参数，让桌面小组件可以定位到正确入口。 */
     @Override protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -73,6 +78,8 @@ public final class MainActivity extends AppCompatActivity {
         else open(tab);
     }
 
+    // 切换标签前检查 Fragment 状态，避免在系统保存页面后提交事务。
+    /** 如果 Fragment 状态已经保存，先暂存目标页面和下标，等恢复后再替换内容，避免丢失这次跳转。 */
     private void show(int tab, Fragment fragment) {
         if (isFinishing() || isDestroyed()) return;
         if (getSupportFragmentManager().isStateSaved()) {
@@ -87,6 +94,7 @@ public final class MainActivity extends AppCompatActivity {
                 .replace(R.id.page, fragment).commit();
     }
 
+    /** 系统重新允许 Fragment 事务后取出暂存的标签和页面，清空待办标记，再继续执行上一次导航。 */
     @Override protected void onPostResume() {
         super.onPostResume();
         if (pendingPage != null) {
@@ -96,6 +104,7 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** 逐项比较底栏索引与当前标签，让图标和文字使用对应的选中样式。 */
     private void markSelected() {
         View root = findViewById(R.id.root);
         root.setBackgroundColor(getColor(R.color.timeline_paper));
@@ -113,6 +122,7 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** 把 tab 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("tab", selected);
         super.onSaveInstanceState(state);

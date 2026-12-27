@@ -1,3 +1,4 @@
+# 可选社群服务。HTTP 请求经会话和权限检查后读写服务端 SQLite。
 """MemoFrame development community service. Python standard library + SQLite."""
 
 import argparse
@@ -39,15 +40,18 @@ CREATE TABLE IF NOT EXISTS email_codes(email TEXT NOT NULL, purpose TEXT NOT NUL
 
 class ApiError(Exception):
     def __init__(self, status, message):
+        """将错误的 HTTP 状态与可读原因一起保留，发送响应时统一取出。"""
         self.status, self.message = status, message
 
 
 def check(ok, message, status=400):
+    """检查业务条件，条件为假时用调用方指定的 HTTP 状态和说明中止本次请求。"""
     if not ok:
         raise ApiError(status, message)
 
 
 def field(data, key, minimum=1, maximum=2000):
+    """从 JSON 对象中取出指定文本，检查类型和去空格后的长度。"""
     value = data.get(key, "")
     check(isinstance(value, str), "字段格式错误")
     value = value.strip()
@@ -56,18 +60,22 @@ def field(data, key, minimum=1, maximum=2000):
 
 
 def password_hash(password, salt):
+    """根据本次密码和账号的独立盐值生成可存储的校验结果。"""
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000).hex()
 
 
 def digest(token):
+    """为会话字符串生成数据库使用的查找值。"""
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 def now():
+    """返回服务端当前时间戳，供会话过期和消息排序使用。"""
     return int(time.time() * 1000)
 
 
 def accepted(db, a, b):
+    """查询两个账号之间是否已经有双方确认的好友关系。"""
     return (
         db.execute(
             "SELECT 1 FROM friends WHERE status='ACCEPTED' AND ((sender=? AND receiver=?) OR (sender=? AND receiver=?))",
@@ -78,6 +86,7 @@ def accepted(db, a, b):
 
 
 def blocked(db, a, b):
+    """查询账号间的屏蔽关系，供互动和读取前的权限判断使用。"""
     return (
         db.execute(
             "SELECT 1 FROM friends WHERE status='BLOCKED' AND ((sender=? AND receiver=?) OR (sender=? AND receiver=?))",
@@ -88,6 +97,7 @@ def blocked(db, a, b):
 
 
 def visible(db, post, me):
+    """结合发帖人、可见范围和好友状态判断当前用户是否能看到动态。"""
     return (
         post
         and not blocked(db, me, post["author"])
@@ -100,6 +110,7 @@ def visible(db, post, me):
 
 
 def notify(db, receiver, actor, kind, post=None):
+    """记录需要提醒的事件，将动作发起人和相关帖子留给通知页跳转。"""
     if receiver != actor:
         db.execute(
             "INSERT INTO notices(receiver,actor,kind,post_id,created) VALUES(?,?,?,?,?)",
@@ -108,6 +119,7 @@ def notify(db, receiver, actor, kind, post=None):
 
 
 def view_post(db, post, me):
+    """将动态、作者和当前用户的互动状态组织成客户端可以读取的字段。"""
     result = dict(post)
     result["name"] = db.execute("SELECT name FROM users WHERE id=?", (post["author"],)).fetchone()[0]
     result["likes"] = db.execute("SELECT count(*) FROM likes WHERE post_id=?", (post["id"],)).fetchone()[0]
@@ -126,6 +138,7 @@ def view_post(db, post, me):
 
 def album_notice(db, aid, receiver, actor, kind):
     # Coalesce unread uploads by album and contributor, including network retries.
+    """写入与成员或照片变动有关的相册提醒，按相册定位后续操作。"""
     db.execute("DELETE FROM notices WHERE receiver=? AND actor=? AND album_id=? AND kind=? AND read=0",
                (receiver, actor, aid, kind))
     db.execute("INSERT INTO notices(receiver,actor,kind,created,album_id) VALUES(?,?,?,?,?)",
@@ -133,6 +146,7 @@ def album_notice(db, aid, receiver, actor, kind):
 
 
 def album_request(db, method, path, data, me):
+    """按路径区分共同相册、成员与照片请求，先核对身份和成员角色再执行操作。"""
     if not path and method == "POST":
         aid = db.execute(
             "INSERT INTO albums(owner,title,created) VALUES(?,?,?)", (me, field(data, "title", 1, 60), now())
@@ -233,12 +247,14 @@ def album_request(db, method, path, data, me):
 
 
 def email_address(data):
+    """整理邮件地址并检查基本格式，再交给邮件验证码流程。"""
     address = field(data, "login", 5, 120).lower()
     check(re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", address), "请输入有效邮箱")
     return address
 
 
 def smtp_mailer():
+    """从服务进程环境读取发件配置，向验证码逻辑提供发送回调。"""
     host = os.environ.get("MEMOFRAME_SMTP_HOST", "").strip()
     if not host:
         return None
@@ -250,6 +266,7 @@ def smtp_mailer():
         raise RuntimeError("MEMOFRAME_SMTP_FROM is required when SMTP is enabled")
 
     def send(address, code, purpose):
+        """按本次操作目的生成邮件主题与正文，用服务配置的 SMTP 连接发送验证码。"""
         mail = EmailMessage()
         mail["From"] = sender
         mail["To"] = address
@@ -271,6 +288,7 @@ def smtp_mailer():
 
 
 def issue_session(db, uid, name):
+    """为通过验证的用户创建带有效期限的会话并返回客户端需要的身份信息。"""
     token = secrets.token_urlsafe(32)
     db.execute("DELETE FROM sessions WHERE expires<?", (now(),))
     db.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), uid, now() + 30 * 86400000))
@@ -281,6 +299,7 @@ class Service(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address, database, mailer=None, otp_secret=None):
+        """注册监听地址、数据库路径与可选的发件组件，再初始化本轮服务状态。"""
         super().__init__(address, Handler)
         self.database = database
         self.mailer = mailer
@@ -302,9 +321,11 @@ class Service(ThreadingHTTPServer):
             """)
 
     def code_digest(self, email, purpose, code):
+        """将邮箱、用途和验证码关联，避免一种用途的验证结果被另一流程误用。"""
         return hmac.new(self.otp_secret, f"{email}|{purpose}|{code}".encode(), hashlib.sha256).hexdigest()
 
     def issue_code(self, db, email, purpose):
+        """为指定邮箱和操作生成限时验证码，完成本次邮件投递和记录。"""
         check(self.mailer is not None, "服务器尚未配置邮箱验证码", 503)
         check(purpose in ("register", "login", "reset"), "验证码用途不合法")
         previous = db.execute(
@@ -329,6 +350,7 @@ class Service(ThreadingHTTPServer):
         return {"ok": True}
 
     def consume_code(self, db, email, purpose, code):
+        """核对验证码的用途、期限和使用状态，成功后更新记录以免重复使用。"""
         row = db.execute("SELECT * FROM email_codes WHERE email=? AND purpose=?", (email, purpose)).fetchone()
         check(row and row["expires"] > now() and row["attempts"] < 5, "验证码无效或已过期", 400)
         if not hmac.compare_digest(row["digest"], self.code_digest(email, purpose, code)):
@@ -340,6 +362,7 @@ class Service(ThreadingHTTPServer):
         db.execute("DELETE FROM email_codes WHERE email=? AND purpose=?", (email, purpose))
 
     def allow_auth(self, ip):
+        """按客户端地址统计近期认证请求，超过限额时暂缓后续尝试。"""
         with self.auth_lock:
             current = time.monotonic()
             self.auth_attempts = {
@@ -354,6 +377,7 @@ class Service(ThreadingHTTPServer):
             attempts.append(current)
 
     def connect(self):
+        """每次请求取得一个数据库连接，在该连接上设置行读取形式及关联约束。"""
         db = sqlite3.connect(self.database, timeout=15)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
@@ -361,12 +385,14 @@ class Service(ThreadingHTTPServer):
 
 
 def decode_photo(encoded, message):
+    """将上传内容还原为图片字节，在入库前检查格式与大小限制。"""
     raw = base64.b64decode(encoded, validate=True)
     check(len(raw) <= 1_500_000 and raw.startswith(b"\xff\xd8") and raw.endswith(b"\xff\xd9"), message)
     return raw
 
 
 def authenticated_user(db, auth):
+    """根据会话查找当前有效用户，拒绝身份缺失或已失效的请求。"""
     check(auth.startswith("Bearer "), "请登录", 401)
     token = digest(auth[7:])
     session = db.execute(
@@ -378,6 +404,7 @@ def authenticated_user(db, auth):
 
 
 def account_request(db, method, route, data, me, token):
+    """处理用户资料和账号相关操作，按路由检查当前会话及输入。"""
     if route == ["logout"] and method == "POST":
         db.execute("DELETE FROM sessions WHERE token=?", (token,))
         return {"ok": True}
@@ -408,6 +435,7 @@ def account_request(db, method, route, data, me, token):
 
 
 def friend_request(db, method, data, me):
+    """按当前好友关系处理申请、接受和解除等操作，使双方读取同一份关系状态。"""
     if method == "GET":
         rows = db.execute(
             "SELECT f.*,u.name FROM friends f JOIN users u ON u.id=CASE WHEN f.sender=? THEN f.receiver ELSE f.sender END WHERE (f.sender=? OR f.receiver=?) AND (f.status<>'BLOCKED' OR f.sender=?)",
@@ -456,6 +484,7 @@ def friend_request(db, method, data, me):
 
 
 def post_request(db, method, route, query, data, me):
+    """先检查动态的可见范围，再分派列表、详情、发布和互动操作。"""
     if route == ["posts"] and method == "GET":
         scope = query.get("scope", ["all"])[0]
         before = int(query.get("before", ["9223372036854775807"])[0])
@@ -538,6 +567,7 @@ def post_request(db, method, route, query, data, me):
 
 
 def notification_request(db, method, me):
+    """按当前账号查询或标记通知，更新范围只覆盖收件人自己的记录。"""
     if method == "GET":
         return {
             "items": [
@@ -558,22 +588,28 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def setup(self):
+        """在服务开始受理请求前检查 SQLite 表、索引和已有数据库的升级步骤。"""
         super().setup()
         self.connection.settimeout(30)
 
     def log_message(self, fmt, *args):
+        """覆盖 HTTP 服务器的默认访问日志行为，避免把带有用户输入的路径逐条打到控制台。"""
         pass
 
     def do_GET(self):
+        """将只读 HTTP 请求交给统一的参数解析与路由方法。"""
         self.handle_request("GET")
 
     def do_POST(self):
+        """把带请求体的提交操作分派给共用请求入口，后面再按具体路径解析内容。"""
         self.handle_request("POST")
 
     def do_DELETE(self):
+        """将删除动作交给共用请求入口，具体资源由路径和当前会话确定。"""
         self.handle_request("DELETE")
 
     def handle_request(self, method):
+        """读出 URL、查询参数和请求正文，交给路由处理，再把异常翻译成客户端约定的响应。"""
         try:
             if self.headers.get("Transfer-Encoding") is not None:
                 self.close_connection = True
@@ -609,6 +645,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": "服务暂时不可用"})
 
     def reply(self, status, result):
+        """把处理结果序列化为响应正文，同时设置对应的 HTTP 状态、类型和长度。"""
         payload = json.dumps(result, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -618,6 +655,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def route(self, db, method, route, query, data):
+        """根据路径和 HTTP 方法区分公开入口和需要会话的操作，再按业务模块分发。"""
         check(route[:1] == ["v1"], "接口不存在", 404)
         route = route[1:]
         if route == ["health"] and method == "GET":
@@ -645,6 +683,7 @@ class Handler(BaseHTTPRequestHandler):
         return account_request(db, method, route, data, me, token)
 
     def authenticate(self, db, route, data):
+        """处理注册、登录及找回凭据的入口，验证成功后才生成对应账号的会话。"""
         self.server.allow_auth(self.client_address[0])
         if route == ["auth", "email-code"]:
             return self.server.issue_code(db, email_address(data), field(data, "purpose", 1, 12))
@@ -698,7 +737,8 @@ class Handler(BaseHTTPRequestHandler):
             return issue_session(db, uid, name)
 
 
-if __name__ == "__main__":
+def main():
+    """解析服务地址、端口和数据库文件参数，创建 HTTP 服务器后进入请求循环。"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
@@ -708,3 +748,7 @@ if __name__ == "__main__":
     Service(
         (args.host, args.port), args.db, smtp_mailer(), os.environ.get("MEMOFRAME_OTP_SECRET")
     ).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

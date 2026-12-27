@@ -1,3 +1,4 @@
+<!-- 资源：社群列表、快捷操作和筛选样式。 -->
 <resources>
     <style name="RecallMode">
         <item name="android:layout_width">88dp</item><item name="android:layout_height">match_parent</item>
@@ -17,9 +18,44 @@
         <item name="android:drawableTint">@color/recall_mode_ink</item>
         <item name="android:paddingVertical">8dp</item>
     </style>
-    <style name="CommunityTab" parent="RecallMode">
-        <item name="android:layout_width">80dp</item><item name="android:layout_marginEnd">8dp</item>
+    <style name="CommunityTab">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:button">@null</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingHorizontal">0dp</item>
+        <item name="android:layout_marginEnd">4dp</item>
         <item name="android:background">@drawable/community_tab</item>
         <item name="android:textColor">@color/community_tab_ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="CommunityShortcut">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textColor">#424962</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+    </style>
+    <style name="MemoryShortcut" parent="GalleryFilter">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">46dp</item>
+        <item name="android:paddingHorizontal">3dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
     </style>
 </resources>

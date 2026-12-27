@@ -1,3 +1,4 @@
+<!-- 布局：逐张回顾的照片与交互层。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="9dp" android:paddingVertical="12dp">
     <com.memoframe.app.ui.ReviewPhoto android:id="@+id/photo" android:layout_width="wrap_content" android:layout_height="wrap_content"

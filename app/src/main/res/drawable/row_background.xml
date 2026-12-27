@@ -1,3 +1,4 @@
+<!-- 控件背景：列表行。 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/selected">
     <item><shape><solid android:color="@color/surface" /><corners android:radius="18dp" /></shape></item>
 </ripple>

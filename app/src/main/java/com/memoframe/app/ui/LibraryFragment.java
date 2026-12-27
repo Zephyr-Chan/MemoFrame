@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.json.JSONArray;
 
+/** 管理图库授权、扫描与筛选，分批加载照片并处理多选。 */
 public final class LibraryFragment extends Fragment {
     private final ActivityResultLauncher<String[]> permissions =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> reload(true));
@@ -72,6 +73,7 @@ public final class LibraryFragment extends Fragment {
     private SearchView search;
     private final List<Long> selected = new ArrayList<>();
     private final OnBackPressedCallback exitSelection = new OnBackPressedCallback(false) {
+        /** 先处理当前页面的选择或子层级，再决定是否交给系统返回。 */
         @Override public void handleOnBackPressed() { clearSelection(); }
     };
     private final Runnable searchLater = this::changeFilter;
@@ -79,7 +81,7 @@ public final class LibraryFragment extends Fragment {
     private final int[] tabs = {R.id.library_all, R.id.library_starred, R.id.library_pending, R.id.library_samples};
     private final String[] filters = {"", "favorites", "unreviewed", DemoMedia.FILTER};
     private TextView status;
-    private Button scan, filterButton, emptyAction;
+    private Button filterButton, emptyAction;
     private View emptyPanel;
     private CancellationSignal signal;
     private String filter = "";
@@ -89,8 +91,10 @@ public final class LibraryFragment extends Fragment {
     private Parcelable scrollState;
     private int generation;
 
+    /** 把 fragment_library.xml 交给父类，系统创建 Fragment 的视图时就按这份布局加载。 */
     public LibraryFragment() { super(R.layout.fragment_library); }
 
+    /** 使用演示数据构造当前入口，便于游客在没有真实相册时浏览。 */
     public static LibraryFragment demo() {
         LibraryFragment page = new LibraryFragment();
         Bundle arguments = new Bundle();
@@ -99,6 +103,7 @@ public final class LibraryFragment extends Fragment {
         return page;
     }
 
+    /** 绑定图库和管理工具，先区分选择模式的返回动作，再把筛选、导入与翻页接到同一份数据上。 */
     @Override public void onViewCreated(View root, Bundle saved) {
         stores = Stores.get(requireContext());
         Bundle initial = saved == null ? getArguments() : saved;
@@ -112,20 +117,9 @@ public final class LibraryFragment extends Fragment {
             if (ids != null) { selected.clear(); for (long id : ids) if (!selected.contains(id)) selected.add(id); }
         }
         status = root.findViewById(R.id.status);
-        scan = root.findViewById(R.id.scan);
         filterButton = root.findViewById(R.id.filter);
         emptyPanel = root.findViewById(R.id.library_empty);
         emptyAction = root.findViewById(R.id.library_demo);
-        scan.setOnClickListener(view -> {
-            if (signal != null) {
-                signal.cancel();
-                return;
-            }
-            forceScan = true;
-            stores.preferences.edit().putBoolean("scan_enabled", true).apply();
-            if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.NONE) permissions.launch(PhotoAccess.permissions());
-            else reload(true);
-        });
         root.findViewById(R.id.import_photos).setOnClickListener(v -> picker.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()));
         search = root.findViewById(R.id.library_search);
@@ -133,11 +127,13 @@ public final class LibraryFragment extends Fragment {
         search.setQuery(query, false);
         search.clearFocus();
         search.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            /** 用户确认搜索时处理当前关键词并返回是否接管了该事件。 */
             @Override public boolean onQueryTextSubmit(String text) {
                 search.clearFocus();
                 changeFilter();
                 return true;
             }
+            /** 输入变化时按当前关键词更新查询条件。 */
             @Override public boolean onQueryTextChange(String text) {
                 query = text;
                 search.removeCallbacks(searchLater);
@@ -155,7 +151,6 @@ public final class LibraryFragment extends Fragment {
         }
         filterButton.setOnClickListener(v -> pickDate());
         root.findViewById(R.id.album_filter).setOnClickListener(v -> chooseAlbum());
-        root.findViewById(R.id.smart_albums).setOnClickListener(v -> albums());
         root.findViewById(R.id.media_tools).setOnClickListener(v -> tools());
         grid = root.findViewById(R.id.grid);
         int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2;
@@ -200,6 +195,7 @@ public final class LibraryFragment extends Fragment {
         updateFilters();
         grid.setItemAnimator(null);
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            /** 观察列表滚动位置，判断当前可见项目以及是否需要继续加载。 */
             @Override public void onScrolled(RecyclerView list, int dx, int dy) {
                 var manager = (GridLayoutManager) list.getLayoutManager();
                 if (dy > 0 && more && !loading && manager.findLastVisibleItemPosition() >= adapter.getItemCount() - 9) {
@@ -209,17 +205,20 @@ public final class LibraryFragment extends Fragment {
         });
     }
 
+    /** 失去焦点时，清空不再使用的引用。 */
     @Override public void onPause() {
         if (adapter != null && grid != null && adapter.photoCount() > 0) scrollState = grid.getLayoutManager().onSaveInstanceState();
         super.onPause();
     }
 
+    /** 页面恢复时重新核对照片分组和勾选控件。 */
     @Override public void onResume() {
         super.onResume();
         if (PhotoAccess.scope(requireContext()) != PhotoAccess.Scope.FULL) adapter.replace(List.of());
         reload(true);
     }
 
+    /** 把 filter、query、loaded、opened 等值写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override public void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString("filter", filter);
@@ -230,6 +229,7 @@ public final class LibraryFragment extends Fragment {
         if (date != null) state.putString("date", date.toString());
     }
 
+    /** 视图销毁前，取消尚未完成的任务、移除排队的界面回调、解除列表绑定。 */
     @Override public void onDestroyView() {
         if (search != null) search.removeCallbacks(searchLater);
         if (signal != null) signal.cancel();
@@ -242,6 +242,7 @@ public final class LibraryFragment extends Fragment {
         super.onDestroyView();
     }
 
+    /** 从第一页重新读取当前图库筛选结果，保留刷新时需要恢复的位置。 */
     private void reload(boolean refresh) {
         if (signal != null && !refresh) {
             // Let the permission scan finish before showing results for new filters.
@@ -253,6 +254,7 @@ public final class LibraryFragment extends Fragment {
         load(refresh, 0);
     }
 
+    /** 根据本轮筛选和翻页位置发起查询，返回时核对当前请求，再决定替换还是追加图库行。 */
     private void load(boolean refresh, int offset) {
         int request = ++generation;
         String nextFilter = filter;
@@ -268,7 +270,7 @@ public final class LibraryFragment extends Fragment {
         signal = refresh ? pending : null;
         loading = true;
         if (offset == 0) emptyPanel.setVisibility(View.GONE);
-        scan.setText(refresh ? "取消扫描" : getString(R.string.scan));
+
         if (refresh) status.setText("正在检查照片权限和索引…");
         ScreenTasks.run(this, () -> {
             if (refresh) {
@@ -322,12 +324,14 @@ public final class LibraryFragment extends Fragment {
         });
     }
 
+    /** 结束本轮加载，恢复按钮与翻页状态。 */
     private void finishLoad() {
         loading = false;
         signal = null;
-        scan.setText(R.string.scan);
+
     }
 
+    /** 根据当前筛选条件展示空状态和可用操作。 */
     private void showEmpty(View root) {
         boolean filtered = date != null || !query.trim().isEmpty() || (!filter.isEmpty() && !DemoMedia.FILTER.equals(filter));
         ((TextView) root.findViewById(R.id.library_empty_title)).setText(filtered ? R.string.filter_empty : R.string.library_empty);
@@ -341,6 +345,7 @@ public final class LibraryFragment extends Fragment {
         });
     }
 
+    /** 读取演示样片并刷新当前图库，供没有真实相册的课堂环境使用。 */
     private void loadDemo() {
         emptyAction.setEnabled(false);
         emptyAction.setText(R.string.demo_loading);
@@ -355,6 +360,7 @@ public final class LibraryFragment extends Fragment {
         });
     }
 
+    /** 还原筛选的默认选项，再按完整范围重新查询。 */
     private void clearFilters() {
         filter = "";
         date = null;
@@ -363,6 +369,7 @@ public final class LibraryFragment extends Fragment {
         changeFilter();
     }
 
+    /** 打开日期控件，读取用户确认的年月日。 */
     private void pickDate() {
         if (date != null) {
             ChoiceSheet.show(requireContext(), "日期筛选", new String[]{"更改日期", "清除日期"}, 0, choice -> {
@@ -372,6 +379,10 @@ public final class LibraryFragment extends Fragment {
         } else openCalendar();
     }
 
+    /**
+     * 将当前时间范围交给日历页，使日历从用户正在浏览的时间开始。
+     * 通过 Intent 的 pick、filter、query、selected_date 传递这次操作所需参数。
+     */
     private void openCalendar() {
         Intent intent = new Intent(requireContext(), CalendarActivity.class).putExtra("pick", true)
                 .putExtra("filter", filter).putExtra("query", query);
@@ -379,6 +390,7 @@ public final class LibraryFragment extends Fragment {
         calendar.launch(intent);
     }
 
+    /** 从图库可见范围取得相册摘要，在选择面板恢复上一次的勾选条件。 */
     private void albums() {
         var prefs = requireContext().getSharedPreferences("smart_albums", android.content.Context.MODE_PRIVATE);
         String[] names = prefs.getAll().keySet().stream().sorted().toArray(String[]::new);
@@ -407,6 +419,7 @@ public final class LibraryFragment extends Fragment {
         menu.show();
     }
 
+    /** 持久化当前选中的相册范围。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void saveAlbum(android.content.SharedPreferences prefs) {
         SmartAlbum album = new SmartAlbum(filter, date, query.trim());
         EditText input = new EditText(requireContext());
@@ -426,6 +439,7 @@ public final class LibraryFragment extends Fragment {
         dialog.show();
     }
 
+    /** 修改筛选条件并从起点刷新。 */
     private void changeFilter() {
         if (getView() == null || grid == null || adapter == null) return;
         search.removeCallbacks(searchLater);
@@ -436,6 +450,7 @@ public final class LibraryFragment extends Fragment {
         reload(false);
     }
 
+    /** 用当前相册和日期范围生成可点击的筛选标签，选项变化后同步重置条件。 */
     private void updateFilters() {
         for (int i = 0; i < tabs.length; i++) requireView().findViewById(tabs[i]).setSelected(filters[i].equals(filter));
         filterButton.setSelected(date != null);
@@ -454,8 +469,13 @@ public final class LibraryFragment extends Fragment {
                 : filter.startsWith("album:") ? filter.substring("album:".length()) + " ×" : "按相簿");
     }
 
+    /** 从勾选集合提取标识数组，供批量操作使用。 */
     private long[] ids() { return selected.stream().mapToLong(Long::longValue).toArray(); }
 
+    /**
+     * 从列表进入指定照片并传递当前浏览位置。
+     * 通过 Intent 的 photo、query、filter、date 传递这次操作所需参数。
+     */
     private void openPhoto(Photo photo) {
         if (search.hasFocus()) search.clearFocus();
         openedId = photo.id();
@@ -465,6 +485,7 @@ public final class LibraryFragment extends Fragment {
         viewer.launch(intent);
     }
 
+    /** 切换当前项目的选中状态，随后同步依赖该状态的按钮。 */
     private void toggle(Photo photo) {
         if (search.hasFocus()) search.clearFocus();
         if (loading) return;
@@ -472,11 +493,13 @@ public final class LibraryFragment extends Fragment {
         updateSelection();
     }
 
+    /** 清空已选照片并同步退出多选模式，重置底部操作栏。 */
     private void clearSelection() {
         selected.clear();
         updateSelection();
     }
 
+    /** 对照已选项目数同步标题和可执行操作，空选择时退出批量状态。 */
     private void updateSelection() {
         boolean active = !selected.isEmpty();
         exitSelection.setEnabled(active);
@@ -492,20 +515,30 @@ public final class LibraryFragment extends Fragment {
         adapter.selectionChanged();
     }
 
+    /** 已有任务时请求取消，空闲时按当前授权启动扫描。 */
+    private void scanOrCancel() {
+        if (signal != null) {
+            signal.cancel();
+            return;
+        }
+        forceScan = true;
+        stores.preferences.edit().putBoolean("scan_enabled", true).apply();
+        if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.NONE) permissions.launch(PhotoAccess.permissions());
+        else reload(true);
+    }
+
+    /**
+     * 根据当前图库状态生成工具菜单，将相册筛选和媒体整理交给各自入口。
+     * 通过 Intent 的 filter、query、date 传递这次操作所需参数。
+     */
     private void tools() {
         ChoiceSheet.show(requireContext(), "整理影像",
-                new String[]{"导入照片", "扫描相册", "按相簿浏览", "滑动回顾", "相似建议", "待清理", "重选相册访问范围"}, -1, which -> {
+                new String[]{signal == null ? "扫描相册" : "取消扫描", "滑动回顾", "相似建议", "待清理", "重选相册访问范围", "智能相册"}, -1, which -> {
                     if (which == 0) {
-                        picker.launch(new PickVisualMediaRequest.Builder()
-                                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build());
-                    } else if (which == 1) {
-                        forceScan = true;
-                        stores.preferences.edit().putBoolean("scan_enabled", true).apply();
-                        if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.NONE) permissions.launch(PhotoAccess.permissions());
-                        else reload(true);
-                    } else if (which == 2) {
-                        chooseAlbum();
-                    } else if (which == 6) {
+                        scanOrCancel();
+                    } else if (which == 5) {
+                        albums();
+                    } else if (which == 4) {
                         forceScan = true;
                         stores.preferences.edit().putBoolean("scan_enabled", true).apply();
                         if (PhotoAccess.scope(requireContext()) == PhotoAccess.Scope.FULL) {
@@ -513,7 +546,7 @@ public final class LibraryFragment extends Fragment {
                                     Uri.fromParts("package", requireContext().getPackageName(), null)));
                         } else permissions.launch(PhotoAccess.permissions());
                     } else {
-                        int mode = which - 3;
+                        int mode = which - 1;
                         Intent intent = mode == 0 ? RecallActivity.open(requireContext(), "filtered")
                                 : MediaActivity.open(requireContext(), mode == 1 ? "similar" : "trash");
                         if (mode == 0) {
@@ -525,6 +558,7 @@ public final class LibraryFragment extends Fragment {
                 });
     }
 
+    /** 在相册列表标出当前选择，用户确定后按所选相册继续筛选。 */
     private void chooseAlbum() {
         ScreenTasks.run(this, () -> stores.media.albumSummary(), albums -> {
             String[] choices = new String[albums.size() + 1];
@@ -551,6 +585,7 @@ public final class LibraryFragment extends Fragment {
         }, this::error);
     }
 
+    /** 将用户勾选的相册转换为包含或排除集合，重置翻页位置并重新查询。 */
     private void applyAlbumFilter(boolean[] checked, List<MediaLibrary.Album> albums, boolean exclude) {
         JSONArray selected = new JSONArray();
         if (checked.length > 0 && checked[0]) selected.put("@screenshots");
@@ -563,6 +598,7 @@ public final class LibraryFragment extends Fragment {
         changeFilter();
     }
 
+    /** 从当前相册筛选规则解析勾选名称，供选择面板恢复状态。 */
     private java.util.Set<String> selectedAlbumNames() {
         java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
         if ("screenshots".equals(filter)) names.add("@screenshots");
@@ -577,6 +613,7 @@ public final class LibraryFragment extends Fragment {
         return names;
     }
 
+    /** 把已选照片加入待清理记录，方便一次性复核。 */
     private void queueSelected() {
         long[] chosen = ids();
         if (chosen.length == 0) return;
@@ -599,6 +636,7 @@ public final class LibraryFragment extends Fragment {
                         }, this::error)).show();
     }
 
+    /** 根据本次异常恢复界面并给出可操作的失败原因。 */
     private void error(Exception error) {
         status.setVisibility(View.VISIBLE);
         status.setText(ScreenTasks.errorMessage(error));

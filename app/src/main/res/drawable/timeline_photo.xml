@@ -1,3 +1,4 @@
+<!-- 控件背景：时间线照片。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="#E8EBEF" />
     <corners android:radius="6dp" />

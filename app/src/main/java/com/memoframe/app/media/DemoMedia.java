@@ -13,7 +13,8 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
-/** The bundled photos are explicit opt-in private imports. */
+/** 读取随包样片与演示元数据，让游客也能走通相册流程。
+ * The bundled photos are explicit opt-in private imports. */
 public final class DemoMedia {
     public static final String FOLDER = "assets/demo-v1/";
     public static final String ALBUM = "拾忆演示素材";
@@ -40,31 +41,40 @@ public final class DemoMedia {
 
     private record Sample(String file, String asset, String name, int daysAgo, int minutes,
                           String place, double latitude, double longitude) {
+        /** 把省略的参数补成默认值，再调用同类的完整构造方法。 */
         Sample(String file, String asset, String name, int daysAgo, int minutes) {
             this(file, asset, name, daysAgo, minutes, null, 0, 0);
         }
     }
 
+    /** 保存数据库入口，查询和写入时复用这个连接管理器。 */
     public DemoMedia(Context context, MemoryDb db, File files) {
         this.context = context;
         this.db = db;
         this.files = files;
     }
 
+    /** 返回当前候选集合的数量。 */
     public int count() {
         return (int) DatabaseUtils.longForQuery(db.getReadableDatabase(),
                 "SELECT count(*) FROM media_asset WHERE private_path LIKE ?", new String[]{FOLDER + "%"});
     }
 
+    /** 先在应用私有区创建样片目录，按相对路径检查文件和索引，用传入日期安排便于回顾的演示记录。 */
     public synchronized int load(LocalDate today) throws IOException {
         return load(today, 6);
     }
 
-    /** Loads the full photo set for the magazine, timeline, and location workflows. */
+    /** 读取扩展样片，按现有标记避免重复导入。
+     *  Loads the full photo set for the magazine, timeline, and location workflows. */
     public synchronized int loadExpanded(LocalDate today) throws IOException {
         return load(today, SAMPLES.length);
     }
 
+    /**
+     * 加载所需内容。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     private int load(LocalDate today, int limit) throws IOException {
         Path directory = new File(files, FOLDER).toPath();
         Files.createDirectories(directory);
@@ -110,6 +120,7 @@ public final class DemoMedia {
         return added;
     }
 
+    /** 把包内演示文件复制到应用目录，再用样片的标识和日期建立可查询记录。 */
     private void copyPhoto(Path directory, Sample sample) throws IOException {
         Path target = directory.resolve(sample.file());
         if (Files.isRegularFile(target)) return;

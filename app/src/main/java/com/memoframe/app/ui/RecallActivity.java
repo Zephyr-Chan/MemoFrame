@@ -44,6 +44,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+/** 浏览回忆中的照片，并按当前照片打开相邻日期。 */
 public final class RecallActivity extends AppCompatActivity {
     private final List<Photo> original = new ArrayList<>();
     private final List<Photo> pages = new ArrayList<>();
@@ -66,10 +67,15 @@ public final class RecallActivity extends AppCompatActivity {
     private int placeGeneration;
     Mood mood;
 
+    /** 构造打开 RecallActivity 的 Intent，用 mode 传递入口参数。 */
     public static Intent open(Context context, String mode) {
         return new Intent(context, RecallActivity.class).putExtra("mode", mode);
     }
 
+    /**
+     * 从 activity_recall.xml 绑定页面控件。
+     * 关联操作可从 bindMetaDrag、settled 的调用处定位。
+     */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_recall);
@@ -111,10 +117,12 @@ public final class RecallActivity extends AppCompatActivity {
             page.setAlpha(1 - .32f * offset);
         });
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            /** 把翻页目标记为当前照片，后续根据它的拍摄日展开邻近日历。 */
             @Override public void onPageSelected(int position) {
                 index = position;
                 update();
             }
+            /** 区分拖动和翻页完成，确定何时可以处理新页。 */
             @Override public void onPageScrollStateChanged(int state) {
                 if (state == ViewPager2.SCROLL_STATE_IDLE) settled();
             }
@@ -136,11 +144,13 @@ public final class RecallActivity extends AppCompatActivity {
             else load(null, false);
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            /** 先处理当前页面的选择或子层级，再决定是否交给系统返回。 */
             @Override public void handleOnBackPressed() { exit(); }
         });
         load(state, true);
     }
 
+    /** 根据当前选片和入口恢复回顾组，加载期间阻止重复提交，完成后定位到目标照片。 */
     private void load(Bundle state, boolean initial) {
         if (busy) return;
         busy = true;
@@ -188,6 +198,7 @@ public final class RecallActivity extends AppCompatActivity {
         });
     }
 
+    /** 把 ids、removed、viewed、at 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLongArray("ids", original.stream().mapToLong(Photo::id).toArray());
         state.putLongArray("removed", removed.stream().mapToLong(Long::longValue).toArray());
@@ -196,24 +207,30 @@ public final class RecallActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
     }
 
+    /** 组件销毁前，停止持续更新。 */
     @Override protected void onDestroy() { placeGeneration++; mood.stop(); super.onDestroy(); }
 
+    /** 查找目标位置对应的结果。 */
     boolean at(long id) { return index < pages.size() && pages.get(index).id() == id; }
 
+    /** 格式化当前日期。 */
     static String date(Photo item) {
         var d = item.date();
         return d.getYear() + "年" + d.getMonthValue() + "月" + d.getDayOfMonth() + "日";
     }
 
+    /** 把拍摄日期转换成标题文字。 */
     static String dateLabel(LocalDate d) {
         return d.getYear() + "年" + d.getMonthValue() + "月" + d.getDayOfMonth() + "日";
     }
 
+    /** 创建当前翻页项使用的视图。 */
     private View pageView() {
         var holder = ((RecyclerView) pager.getChildAt(0)).findViewHolderForAdapterPosition(index);
         return holder == null ? null : holder.itemView;
     }
 
+    /** 在翻页停止后确定当前照片，同步日期、点赞和附近日期入口。 */
     private void settled() {
         if (isDestroyed() || busy) return;
         if (index >= pages.size()) {
@@ -227,6 +244,7 @@ public final class RecallActivity extends AppCompatActivity {
             mood.update(bd.getBitmap());
     }
 
+    /** 用当前位置判断这一轮是否已看完。末尾收起全屏模式，仍在浏览时才继续显示当前照片的说明与操作。 */
     private void update() {
         boolean finished = index >= pages.size();
         if (finished && full) {
@@ -279,6 +297,7 @@ public final class RecallActivity extends AppCompatActivity {
         if (!removable && marked == 0 && index < 2) hint.setText(R.string.tip_remove);
     }
 
+    /** 让用户拖动信息区域并在结束时确定展开程度。 */
     private void bindMetaDrag() {
         metaHandle.setOnClickListener(view -> setMetaExpanded(!metaExpanded, true));
         metaHandle.setOnTouchListener((view, event) -> {
@@ -314,6 +333,7 @@ public final class RecallActivity extends AppCompatActivity {
         });
     }
 
+    /** 改变说明面板的展开状态，同步拖动位置和当前照片可用的说明内容。 */
     private void setMetaExpanded(boolean expanded, boolean animate) {
         if (metaExpanded == expanded) return;
         metaExpanded = expanded;
@@ -324,14 +344,17 @@ public final class RecallActivity extends AppCompatActivity {
         if (animate) settleMetaPanel();
     }
 
+    /** 松手后把信息面板停在展开或收起位置。 */
     private void settleMetaPanel() {
         metaPanel.animate().cancel();
         metaPanel.animate().translationY(0).setDuration(260)
                 .setInterpolator(new OvershootInterpolator(.62f)).start();
     }
 
+    /** 根据当前屏幕密度，把布局所用的 dp 换算成像素。 */
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
+    /** 将当前时刻与拍摄时间的差转换成相对时间文案。 */
     private String relative(Photo photo) {
         if (photo.taken() <= 0) return "时间未记录";
         long days = ChronoUnit.DAYS.between(photo.date(), LocalDate.now());
@@ -340,12 +363,14 @@ public final class RecallActivity extends AppCompatActivity {
         return source + "于 " + ago;
     }
 
+    /** 从当前浏览照片索引取得更多信息，再展示这一条记录可执行的补充操作。 */
     private String extra(Photo photo) {
         String source = "ADDED".equals(photo.timeSource()) ? "添加时间" : "USER".equals(photo.timeSource()) ? "样片时间" : "拍摄时间";
         String album = photo.bucket() == null || photo.bucket().isBlank() ? "" : " · " + photo.bucket();
         return photo.name() + "\n" + source + " · " + android.text.format.Formatter.formatFileSize(this, photo.size()) + album;
     }
 
+    /** 按这次正在显示的照片读取地名，结果回到前台时再次核对照片标识。 */
     private void bindPlace(Photo photo) {
         metaPhoto = photo.id();
         int token = ++placeGeneration;
@@ -366,6 +391,7 @@ public final class RecallActivity extends AppCompatActivity {
         });
     }
 
+    /** 切换大图模式并同步工具栏可见性。 */
     void fullscreen() {
         if (index >= pages.size() || busy) return;
         full = !full;
@@ -373,6 +399,7 @@ public final class RecallActivity extends AppCompatActivity {
         update();
     }
 
+    /** 取当前照片而非列表标题的编号，异步保存收藏决定，再更新心形按钮。 */
     void favorite(boolean doubleTap) {
         if (index >= pages.size() || busy || pager.getScrollState() != ViewPager2.SCROLL_STATE_IDLE) return;
         Photo item = pages.get(index);
@@ -393,6 +420,7 @@ public final class RecallActivity extends AppCompatActivity {
         run(() -> { stores.media.favorite(item.id(), liked); return true; }, ignored -> {});
     }
 
+    /** 针对当前照片提交整理操作，完成后重新计算浏览位置，剩余照片从新位置继续。 */
     void remove() {
         if (busy || index >= pages.size() || pager.getScrollState() != ViewPager2.SCROLL_STATE_IDLE) return;
         Photo item = pages.get(index);
@@ -422,6 +450,7 @@ public final class RecallActivity extends AppCompatActivity {
         });
     }
 
+    /** 处理当前项移出后下一张照片的定位。 */
     private void moveAfterChange(int at) {
         pages.clear();
         for (Photo photo : original) if (!removed.contains(photo.id())) pages.add(photo);
@@ -433,6 +462,7 @@ public final class RecallActivity extends AppCompatActivity {
         pager.post(this::settled);
     }
 
+    /** 从最近一次可撤销记录中恢复条目，同步画面和本轮计数。 */
     private void undo() {
         if (busy || removed.isEmpty()) return;
         long id = removed.remove(removed.size() - 1);
@@ -446,11 +476,13 @@ public final class RecallActivity extends AppCompatActivity {
         undo.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
     }
 
+    /** 读取待确认的定位结果。 */
     private List<Photo> pending() {
         return original.stream().filter(p -> removed.contains(p.id()) && "MEDIASTORE".equals(p.kind()))
                 .collect(Collectors.toList());
     }
 
+    /** 结束当前页面并回传变更结果。 */
     private void exit() {
         if (busy) return;
         if (full) fullscreen();
@@ -458,6 +490,7 @@ public final class RecallActivity extends AppCompatActivity {
         else finish();
     }
 
+    /** 先把本轮准备移出的项目列给用户核对。对话框确认和取消分别决定是否提交这一轮。 */
     private void confirm() {
         finishingGroup = true;
         var marked = pending();
@@ -469,6 +502,7 @@ public final class RecallActivity extends AppCompatActivity {
                         "取消勾选即可保留", marked, 1, marked.size(), true, this::submit)).show();
     }
 
+    /** 把表单或本轮结果交给保存流程。 */
     private void submit(List<Photo> selected) {
         long[] ids = selected.stream().mapToLong(Photo::id).toArray();
         busy = true;
@@ -478,11 +512,13 @@ public final class RecallActivity extends AppCompatActivity {
         });
     }
 
+    /** 按本地时区计算照片日期。 */
     void day() {
         if (busy || index >= pages.size()) return;
         startActivity(DayStackActivity.open(this, pages.get(index).id()));
     }
 
+    /** 确认当前页仍在数据范围内，取对应照片展示拍摄时间、来源和可用的详细信息。 */
     private void info() {
         if (index >= pages.size()) return;
         Photo item = pages.get(index);
@@ -504,15 +540,18 @@ public final class RecallActivity extends AppCompatActivity {
         });
     }
 
+    /** 将当前内容通过系统分享入口发送。 */
     private void share() {
         if (index < pages.size()) PhotoShare.choose(this, List.of(pages.get(index)));
     }
 
+    /** 检查当前照片是否已经可以操作。 */
     private void ready() {
         busy = false;
         pager.setUserInputEnabled(true);
     }
 
+    /** 执行调用方传入的任务，并分发成功或异常结果。 */
     private <T> void run(Callable<T> task, Consumer<T> done) {
         ScreenTasks.run(this, task, done, error -> {
             ready();

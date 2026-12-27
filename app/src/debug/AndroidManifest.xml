@@ -1,3 +1,4 @@
+<!-- 调试配置：仅在 debug 构建中叠加到主清单，方便本机联调。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:networkSecurityConfig="@xml/dev_network_security" />
 </manifest>

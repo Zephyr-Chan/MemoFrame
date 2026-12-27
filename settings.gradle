@@ -1,3 +1,4 @@
+// 声明插件源、依赖仓库和需要构建的应用模块。
 pluginManagement {
     repositories {
         google()

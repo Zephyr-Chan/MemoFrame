@@ -1,3 +1,4 @@
+<!-- 控件背景：首页封面遮罩。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient android:angle="270" android:startColor="#00000000" android:centerColor="#24000000"
         android:endColor="#C9000000" />

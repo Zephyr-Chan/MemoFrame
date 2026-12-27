@@ -8,13 +8,19 @@ import com.memoframe.app.media.Photo;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 维护记忆文件夹与事件之间的归属关系。 */
 public final class MemoryCollectionStore {
     public record Card(long id, String title, String category, String description, int eventCount, Photo cover) {}
     public record Item(MemoryEvent event, Photo cover, int photoCount) {}
     private final MemoryDb db;
 
+    /** 保存数据库入口，查询和写入时复用这个连接管理器。 */
     public MemoryCollectionStore(MemoryDb db) { this.db = db; }
 
+    /**
+     * 清理文件夹名、分类和说明，保存文件夹记录并返回新编号。
+     * 对照数据库中的 memory_collection 表可以看到对应字段。
+     */
     public long create(String title, String category, String description) {
         String name = clean(title), kind = clean(category);
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 80) throw new IllegalArgumentException("项目名称须为 1–80 个字符");
@@ -28,6 +34,10 @@ public final class MemoryCollectionStore {
         return db.getWritableDatabase().insertOrThrow("memory_collection", null, row);
     }
 
+    /**
+     * 查询列表卡片所需的摘要和封面。
+     * 联查 collection_event、memory_collection、memory_event。
+     */
     public List<Card> cards() {
         List<Card> cards = new ArrayList<>();
         String query = "SELECT c.id AS collection_id,c.title,c.category,c.description,"
@@ -43,11 +53,16 @@ public final class MemoryCollectionStore {
         return cards;
     }
 
+    /** 按标识读取记录。 */
     public Card get(long collection) {
         for (Card card : cards()) if (card.id() == collection) return card;
         throw new IllegalArgumentException("精选项目已不存在");
     }
 
+    /**
+     * 按事件日期取得当前文件夹的时间线。
+     * 联查 event_asset、collection_event、memory_event，以占位参数限制查询范围。
+     */
     public List<Item> timeline(long collection) {
         List<Item> items = new ArrayList<>();
         String query = "SELECT e.id AS event_id,e.title,e.description,e.tags,e.start_at,e.end_at,e.cover_asset_id,e.hidden,"
@@ -64,6 +79,10 @@ public final class MemoryCollectionStore {
         return items;
     }
 
+    /**
+     * 通过文件夹和事件的标识建立关联，同张照片无需再次拷贝。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void addEvent(long collection, long event) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -87,6 +106,10 @@ public final class MemoryCollectionStore {
         }
     }
 
+    /**
+     * 规范化文件夹名称、类型和说明，再按文件夹编号写回，已有事件继续关联原文件夹。
+     * 文本与修改时间使用同一次写入，避免二者显示不同步。
+     */
     public void rename(long collection, String title, String category) {
         String name = clean(title), kind = clean(category);
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 80 || kind.isEmpty() || kind.codePointCount(0, kind.length()) > 32) {
@@ -99,8 +122,11 @@ public final class MemoryCollectionStore {
         db.getWritableDatabase().update("memory_collection", row, "id=?", id(collection));
     }
 
+    /** 按标识删除指定记录。 */
     public void delete(long collection) { db.getWritableDatabase().delete("memory_collection", "id=?", id(collection)); }
 
+    /** 整理首尾空格并处理空输入。 */
     private static String clean(String value) { return value == null ? "" : value.trim(); }
+    /** 把一条记录的数值编号转换为 SQL 占位符需要的字符串参数。 */
     private static String[] id(long value) { return new String[]{Long.toString(value)}; }
 }

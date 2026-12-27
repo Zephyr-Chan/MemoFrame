@@ -21,16 +21,21 @@ import com.memoframe.app.revisit.Recalls;
 import java.io.IOException;
 import java.time.LocalDate;
 
+/** 读取并保存应用设置，分派到各专项设置入口。 */
 public final class SettingsActivity extends ToolActivity {
     private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::remind);
 
+    /** 构造打开 SettingsActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static Intent open(Context context) { return new Intent(context, SettingsActivity.class); }
 
+    /** 绑定当前偏好和各项设置。 */
     @Override protected void onCreate(Bundle state) { super.onCreate(state); }
 
+    /** 每次返回前台都调用 settings，保证显示的是本次返回时的内容。 */
     @Override protected void onResume() { super.onResume(); settings(); }
 
+    /** 显示设置条目并绑定各自入口。可从「设置与统计」、「个人中心」定位这段界面代码。 */
     private void settings() {
         title("设置与统计");
         boolean recalls = stores.preferences.getBoolean(Recalls.ENABLED, true);
@@ -69,6 +74,7 @@ public final class SettingsActivity extends ToolActivity {
         }, status::setText);
     }
 
+    /** 确认后清除回顾进度，供下一次重新选片。 */
     private void resetHistory() {
         new AlertDialog.Builder(this).setTitle("重置回顾顺序？")
                 .setMessage("已回顾张数将清零，照片、珍藏和记忆都会保留。")
@@ -78,6 +84,7 @@ public final class SettingsActivity extends ToolActivity {
                 }, done -> settings())).show();
     }
 
+    /** 保存选择的主题并使新配色生效。 */
     private void theme() {
         String[] themes = {"跟随系统", "浅色", "深色"};
         int[] modes = {AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES};
@@ -87,6 +94,7 @@ public final class SettingsActivity extends ToolActivity {
                 });
     }
 
+    /** 结合提醒偏好和系统通知许可，决定启用回顾推送还是先申请权限。 */
     private void remind(boolean enabled) {
         stores.preferences.edit().putBoolean(Recalls.REMIND, enabled).apply();
         if (enabled) DailyMemoryWorker.schedule(this);
@@ -96,10 +104,12 @@ public final class SettingsActivity extends ToolActivity {
                 != PackageManager.PERMISSION_GRANTED) status.setText("通知权限未授予，提醒保持关闭");
     }
 
+    /** 取消已经安排的定期提醒。 */
     private void cancelReminder() {
         getSystemService(NotificationManager.class).cancel(91);
     }
 
+    /** 逐项显示已排除的日期，点击恢复后将该日期放回回顾范围。 */
     private void hiddenDates() {
         title("隐藏日期");
         clearActions();
@@ -118,6 +128,7 @@ public final class SettingsActivity extends ToolActivity {
         });
     }
 
+    /** 让用户在日历里指定要隐藏的日子，确认后写入本机排除清单。 */
     private void addDate() {
         LocalDate today = LocalDate.now();
         new DatePickerDialog(this, (view, year, month, day) -> run(() -> {
@@ -130,6 +141,7 @@ public final class SettingsActivity extends ToolActivity {
         }), today.getYear(), today.getMonthValue() - 1, today.getDayOfMonth()).show();
     }
 
+    /** 列出用户已经选择隐藏的事件，按事件标识提供恢复入口。 */
     private void hiddenEvents() {
         title("隐藏事件");
         clearActions();
@@ -152,8 +164,10 @@ public final class SettingsActivity extends ToolActivity {
         });
     }
 
+    /** 返回到当前用户之前打开的设置入口。 */
     private void returnToSettings() { clearActions(); settings(); }
 
+    /** 引导用户将当前内容添加到桌面组件。 */
     private void widget() {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         if (manager.isRequestPinAppWidgetSupported()) {
@@ -162,6 +176,7 @@ public final class SettingsActivity extends ToolActivity {
                 .setMessage("长按桌面空白处，打开小组件列表，再选择拾忆。").setPositiveButton("关闭", null).show();
     }
 
+    /** 展示随包素材与第三方依赖的许可说明。 */
     private void licenses() {
         run(() -> {
             try (var input = getAssets().open("licenses/NOTICE.txt");

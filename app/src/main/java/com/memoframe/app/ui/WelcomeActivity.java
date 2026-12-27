@@ -12,14 +12,17 @@ import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
 import com.memoframe.app.social.CommunityClient;
 
-/** Start-up entry. Guest mode opens the existing local application without an online session. */
+/** 启动页，按游客或账号选择决定进入主界面或登录流程。
+ * Start-up entry. Guest mode opens the existing local application without an online session. */
 public final class WelcomeActivity extends AppCompatActivity {
     private static final String ENTRY_CHOSEN = "entry_mode_chosen";
 
+    /** 判断用户之前是否已选择游客或登录入口。 */
     public static boolean entryChosen(Context context) {
         return Stores.get(context).preferences.getBoolean(ENTRY_CHOSEN, false);
     }
 
+    /** 保存入口选择并进入主页，避免用户按返回键又回到欢迎页。 */
     public static void enter(Context context) {
         Stores.get(context).preferences.edit().putBoolean(ENTRY_CHOSEN, true).apply();
         context.startActivity(new Intent(context, MainActivity.class)
@@ -27,6 +30,10 @@ public final class WelcomeActivity extends AppCompatActivity {
         if (context instanceof android.app.Activity activity) activity.finish();
     }
 
+    /**
+     * 读取之前保存的进入方式，需用户选择时绑定游客和登录入口，选定后再进入主页。
+     * 通过 Intent 的 entry_login 传递这次操作所需参数。
+     */
     @Override protected void onCreate(Bundle state) {
         getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(state);
@@ -49,6 +56,7 @@ public final class WelcomeActivity extends AppCompatActivity {
         });
     }
 
+    /** 从可用照片中确定封面，供卡片或详情预览。 */
     private void cover(int id, String asset) {
         ImageView image = findViewById(id);
         GradientDrawable outline = new GradientDrawable();

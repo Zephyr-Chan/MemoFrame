@@ -7,9 +7,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.util.TypedValue;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
@@ -31,8 +29,14 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 合并草稿与导出记录，按标签和分类筛选，再按选定布局渲染。 */
 public final class ArchiveActivity extends ToolActivity {
     private final int[] tabs = {R.id.archive_all, R.id.archive_drafts, R.id.archive_published};
+    private final int[] modes = {R.id.archive_mode_collection, R.id.archive_mode_tile, R.id.archive_mode_masonry};
+    private TextView categoryButton;
+    private TextView resetFilter;
+    private int shownMode = -1;
+    private int requestId;
     private Archive archive;
     private View panel;
     private TextView empty;
@@ -42,6 +46,7 @@ public final class ArchiveActivity extends ToolActivity {
     private long category;
     private GridLayoutManager gridLayout;
 
+    /** 构造打开 ArchiveActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static Intent open(Context context) { return new Intent(context, ArchiveActivity.class); }
 
     private record Archive(List<StoryStore.Draft> drafts, List<StoryStore.Export> exports,
@@ -52,12 +57,13 @@ public final class ArchiveActivity extends ToolActivity {
     private interface Row {}
     private record Section(String title, int count) implements Row {}
 
+    /** 读取已保存的分类与视图，设置作品卡片占用的列数，再为筛选和视图按钮绑定操作。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         title(getString(R.string.archive_title));
         selected = state == null ? 0 : state.getInt("selected");
-        mode = state == null ? storesPreferenceMode() : state.getInt("mode");
-        category = state == null ? storesPreferenceCategory() : state.getLong("category", 0);
+        mode = state == null ? stores.preferences.getInt("portfolio_mode", 0) : state.getInt("mode");
+        category = state == null ? stores.preferences.getLong("portfolio_category", 0) : state.getLong("category", 0);
         panel = getLayoutInflater().inflate(R.layout.view_archive, body, false);
         empty = panel.findViewById(R.id.archive_empty);
         cards = new ArchiveAdapter();
@@ -65,18 +71,32 @@ public final class ArchiveActivity extends ToolActivity {
         int spans = getResources().getConfiguration().screenWidthDp >= 600 ? 3 : 2;
         gridLayout = new GridLayoutManager(this, spans);
         grid.setLayoutManager(gridLayout);
-        grid.setAdapter(cards);
+        grid.setItemAnimator(null);
+        gridLayout.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            /** 根据这一行的类型分配宽度，分组标题跨满网格，普通卡片只占一列。 */
+            @Override public int getSpanSize(int position) {
+                return cards.getItemViewType(position)==1 ? gridLayout.getSpanCount() : 1;
+            }
+        });
+        categoryButton = panel.findViewById(R.id.archive_categories);
+        categoryButton.setOnClickListener(v -> chooseCategory());
+        resetFilter = panel.findViewById(R.id.archive_reset);
+        resetFilter.setOnClickListener(v -> selectCategory(0));
+        panel.findViewById(R.id.archive_add_category).setOnClickListener(v -> createCategory());
+        mode = Math.max(0, Math.min(mode, modes.length - 1));
+        selected = Math.max(0, Math.min(selected, tabs.length - 1));
         for (int i = 0; i < tabs.length; i++) {
             final int tab = i;
             panel.findViewById(tabs[i]).setOnClickListener(view -> {
+                if (selected == tab) return;
                 selected = tab;
                 showArchive();
             });
         }
-        int[] modes = {R.id.archive_mode_collection, R.id.archive_mode_tile, R.id.archive_mode_masonry};
         for (int i = 0; i < modes.length; i++) {
             final int value = i;
             panel.findViewById(modes[i]).setOnClickListener(view -> {
+                if (mode == value) return;
                 mode = value;
                 stores.preferences.edit().putInt("portfolio_mode", mode).apply();
                 showArchive();
@@ -86,9 +106,8 @@ public final class ArchiveActivity extends ToolActivity {
         showArchive();
     }
 
-    private int storesPreferenceMode() { return stores.preferences.getInt("portfolio_mode", 0); }
-    private long storesPreferenceCategory() { return stores.preferences.getLong("portfolio_category", 0); }
 
+    /** 把 selected、mode、category 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("selected", selected);
         state.putInt("mode", mode);
@@ -96,27 +115,26 @@ public final class ArchiveActivity extends ToolActivity {
         super.onSaveInstanceState(state);
     }
 
+    /** 从作品编辑器返回后重读草稿和导出记录，首次读取时才显示等待提示。 */
     @Override protected void onResume() {
         super.onResume();
-        status.setText("正在读取档案…");
-        run(() -> new Archive(stores.stories.drafts(), stores.stories.exports(), stores.portfolio.categories(),
-                stores.portfolio.assignments()), result -> {
-            archive = result;
-            status.setText(getString(R.string.archive_counts, result.drafts().size(), result.exports().size()) + " · 长按卡片可归类");
-            showArchive();
-        });
+        if (archive == null) status.setText("正在读取档案…");
+        reload();
     }
 
+    // 先按草稿和导出类型筛选，再套用分类；视图切换只影响结果的排列。
+    /** 校验已选分类是否还存在，按作品类型和分类筛出卡片，再同步分组、统计和空状态。 */
     private void showArchive() {
         for (int i = 0; i < tabs.length; i++) panel.findViewById(tabs[i]).setSelected(i == selected);
         if (archive == null) return;
-        int[] modeIds = {R.id.archive_mode_collection, R.id.archive_mode_tile, R.id.archive_mode_masonry};
-        for (int i = 0; i < modeIds.length; i++) panel.findViewById(modeIds[i]).setSelected(i == mode);
+        for (int i = 0; i < modes.length; i++) panel.findViewById(modes[i]).setSelected(i == mode);
         if (category > 0 && archive.categories().stream().noneMatch(item -> item.id() == category)) {
             category = 0;
             stores.preferences.edit().putLong("portfolio_category", 0).apply();
         }
-        drawCategories();
+        categoryButton.setText(category == 0 ? "全部分类" : categoryName(category));
+        categoryButton.setContentDescription("筛选分类，当前"+categoryButton.getText());
+        categoryButton.setSelected(category != 0);
         List<Card> result = new ArrayList<>();
         if (selected != 2) {
             for (var draft : archive.drafts()) {
@@ -151,74 +169,81 @@ public final class ArchiveActivity extends ToolActivity {
                 rows.addAll(entry.getValue());
             }
         } else rows.addAll(result);
-        cards.setMasonry(mode == 2);
-        cards.submitList(rows);
         RecyclerView grid = panel.findViewById(R.id.archive_grid);
-        if (mode == 2) grid.setLayoutManager(new StaggeredGridLayoutManager(2, StaggeredGridLayoutManager.VERTICAL));
-        else {
-            if (grid.getLayoutManager() instanceof StaggeredGridLayoutManager) grid.setLayoutManager(gridLayout);
-            gridLayout.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                @Override public int getSpanSize(int position) { return rows.get(position) instanceof Section ? gridLayout.getSpanCount() : 1; }
-            });
+        boolean layoutChanged = mode != shownMode;
+        if (layoutChanged) {
+            // Sections and masonry use different spans. Rebind even when the underlying cards match.
+            if(grid.getAdapter()!=null) grid.setAdapter(null);
+            if (mode == 2) grid.setLayoutManager(new StaggeredGridLayoutManager(
+                    gridLayout.getSpanCount(),StaggeredGridLayoutManager.VERTICAL));
+            else grid.setLayoutManager(gridLayout);
+            cards.setMasonry(mode == 2);
+            shownMode = mode;
         }
+        cards.submitList(rows);
+        if (layoutChanged) grid.setAdapter(cards);
+        boolean filtered = category != 0 && result.isEmpty();
         empty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
-        empty.setText(switch (selected) {
-            case 1 -> R.string.archive_no_drafts;
-            case 2 -> R.string.archive_no_exports;
-            default -> R.string.archive_empty;
-        });
+        empty.setText(filtered ? "「"+categoryName(category)+"」中暂无"+new String[]{"作品","草稿","已导出作品"}[selected]
+                : getString(switch (selected) {
+                    case 1 -> R.string.archive_no_drafts;
+                    case 2 -> R.string.archive_no_exports;
+                    default -> R.string.archive_empty;
+                }));
+        resetFilter.setVisibility(filtered ? View.VISIBLE : View.GONE);
+        status.setText(getString(R.string.archive_counts,archive.drafts().size(),archive.exports().size())
+                + (result.isEmpty() ? "" : "  ·  长按归类"));
         clearActions();
-        if (archive.drafts().isEmpty() && selected != 2) action(getString(R.string.archive_new_story),
-                () -> startActivity(StoryActivity.create(this, 0)));
+        action(getString(R.string.archive_new_story), () -> startActivity(StoryActivity.create(this,0)));
+        if (archive.categories().stream().anyMatch(c -> !c.builtIn())) action("管理分类",this::manageCategories);
     }
 
+    /** 根据分类标识取得显示名称。 */
     private String categoryName(long id) {
         if (id == 0 || archive == null) return "未分类";
         return archive.categories().stream().filter(item -> item.id() == id).map(PortfolioStore.Category::name)
                 .findFirst().orElse("未分类");
     }
 
-    private void drawCategories() {
-        LinearLayout chips = panel.findViewById(R.id.archive_categories);
-        chips.removeAllViews();
-        addCategoryChip(chips, "全部分类", 0, false);
-        addCategoryChip(chips, "未分类", -1, false);
-        for (PortfolioStore.Category item : archive.categories()) {
-            TextView chip = addCategoryChip(chips, item.name(), item.id(), false);
-            if (!item.builtIn()) chip.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle("删除“" + item.name() + "”分类？")
-                        .setMessage("已归类的作品会回到未分类，原作品不会删除。")
-                        .setNegativeButton("取消", null).setPositiveButton("删除", (dialog, which) -> run(() -> stores.portfolio.delete(item.id()), ignored -> reload()))
-                        .show();
-                return true;
-            });
+    /** 保存选定分类并重新筛选已装载的草稿和成品。 */
+    private void selectCategory(long id) {
+        if (category == id) return;
+        category = id;
+        stores.preferences.edit().putLong("portfolio_category",id).apply();
+        showArchive();
+    }
+
+    /** 列出全部、未分类和用户分类，选好后更新当前分类。 */
+    private void chooseCategory() {
+        if (archive == null) return;
+        var options = archive.categories();
+        String[] labels = new String[options.size()+2];
+        labels[0] = "全部分类";
+        labels[1] = "未分类";
+        int checked = category == -1 ? 1 : 0;
+        for (int i=0; i<options.size(); i++) {
+            var option = options.get(i);
+            labels[i+2] = option.name();
+            if (option.id()==category) checked = i+2;
         }
-        TextView add = addCategoryChip(chips, "+ 新分类", Long.MIN_VALUE, true);
-        add.setOnClickListener(v -> createCategory());
+        ChoiceSheet.show(this,"筛选作品分类",labels,checked,at ->
+                selectCategory(at == 0 ? 0 : at == 1 ? -1 : options.get(at-2).id()));
     }
 
-    private TextView addCategoryChip(LinearLayout parent, String label, long id, boolean add) {
-        TextView chip = new TextView(this);
-        chip.setText(label);
-        chip.setGravity(android.view.Gravity.CENTER);
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        chip.setTextColor(getColor((add || (id > 0 ? id == category : (id == 0 ? category == 0 : category == -1)))
-                ? R.color.ink : R.color.muted));
-        chip.setPadding(dp(14), 0, dp(14), 0);
-        chip.setMinHeight(dp(38));
-        chip.setBackgroundResource((id > 0 ? id == category : (id == 0 ? category == 0 : category == -1))
-                ? R.drawable.action_primary : R.drawable.action_soft);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMargins(0, 0, dp(7), 0);
-        parent.addView(chip, lp);
-        if (!add) chip.setOnClickListener(v -> {
-            category = id;
-            stores.preferences.edit().putLong("portfolio_category", category).apply();
-            showArchive();
+    /** 列出允许修改的自建分类，删除时交给分类仓库维护已有作品归属。 */
+    private void manageCategories() {
+        var custom = archive.categories().stream().filter(c -> !c.builtIn()).collect(java.util.stream.Collectors.toList());
+        ChoiceSheet.show(this,"删除自建分类",custom.stream().map(PortfolioStore.Category::name).toArray(String[]::new),-1,at -> {
+            var entry = custom.get(at);
+            new AlertDialog.Builder(this).setTitle("删除“"+entry.name()+"”分类？")
+                    .setMessage("已归类的作品会回到未分类，原作品不会删除。")
+                    .setNegativeButton("取消",null)
+                    .setPositiveButton("删除",(d,w)->run(()->stores.portfolio.delete(entry.id()),ignored -> reload()))
+                    .show();
         });
-        return chip;
     }
 
+    /** 读取分类名后交给分类仓库，返回作品列表时让刚创建的分类可供选择。 */
     private void createCategory() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -230,12 +255,15 @@ public final class ArchiveActivity extends ToolActivity {
                 }, ignored -> reload())).show();
     }
 
+    /** 读取作品、分类和归属，核对请求序号后再显示，防止旧查询覆盖新选择。 */
     private void reload() {
+        int ticket = ++requestId;
         run(() -> new Archive(stores.stories.drafts(), stores.stories.exports(), stores.portfolio.categories(),
-                stores.portfolio.assignments()), result -> { archive = result; showArchive(); });
+                stores.portfolio.assignments()), result -> { if (ticket == requestId) { archive = result; showArchive(); } });
     }
 
 
+    /** 把用户所选分类写回对应草稿或导出记录，完成后重载列表。 */
     private void assign(Card card) {
         List<PortfolioStore.Category> values = archive.categories();
         String[] labels = new String[values.size() + 1];
@@ -250,6 +278,7 @@ public final class ArchiveActivity extends ToolActivity {
         }, ignored -> reload()));
     }
 
+    /** 从已导出记录取得实际文件地址，按选择走预览或系统分享流程。 */
     private void openExport(StoryStore.Export export) {
         run(() -> {
             try (var input = getContentResolver().openInputStream(export.uri())) { return input != null; }
@@ -275,32 +304,40 @@ public final class ArchiveActivity extends ToolActivity {
         });
     }
 
+    /** 按本地时区计算照片日期。 */
     private static String day(long time) {
         return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().toString();
     }
 
     private final class ArchiveAdapter extends ListAdapter<Row, RecyclerView.ViewHolder> {
         private boolean masonry;
+        /** 保存列表行的控件和操作入口，数据变化时复用这行的视图。 */
         ArchiveAdapter() {
             super(new DiffUtil.ItemCallback<>() {
+                /** 比较新旧位置的稳定标识，用来判断是否仍然是同一项。 */
                 @Override public boolean areItemsTheSame(Row a, Row b) {
                     if (a instanceof Card left && b instanceof Card right) return left.key().equals(right.key());
                     return a instanceof Section left && b instanceof Section right && left.title().equals(right.title());
                 }
+                /** 比较同一条记录前后的可见内容，决定是否需要重新绑定。 */
                 @Override public boolean areContentsTheSame(Row a, Row b) { return java.util.Objects.equals(a, b); }
             });
         }
 
+        /** 根据当前显示模式设置瀑布流或普通网格，保持已选分类与作品类型。 */
         void setMasonry(boolean enabled) { masonry = enabled; }
 
+        /** 按当前位置区分不同类型的行，决定应创建哪一种布局。 */
         @Override public int getItemViewType(int position) { return getItem(position) instanceof Section ? 1 : 0; }
 
+        /** 加载 row_archive_section.xml，由 ViewHolder 保存控件引用，滚动复用时只需换数据。 */
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             if (viewType == 1) return new SectionHolder(LayoutInflater.from(parent.getContext())
                     .inflate(R.layout.row_archive_section, parent, false));
             return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.cell_archive, parent, false));
         }
 
+        /** 取当前位置的列表记录重新填充复用的卡片，为本次内容绑定点击回调。短按与长按分别绑定，查看内容和管理操作共用同一张卡片。 */
         @Override public void onBindViewHolder(RecyclerView.ViewHolder row, int position) {
             Row item = getItem(position);
             if (item instanceof Section section) {
@@ -325,6 +362,7 @@ public final class ArchiveActivity extends ToolActivity {
             holder.itemView.setOnLongClickListener(view -> { assign(card); return true; });
         }
 
+        /** 解除 holder.cover 的旧图请求，让这行可以绑定下一项。 */
         @Override public void onViewRecycled(RecyclerView.ViewHolder row) {
             if (row instanceof Holder holder) PhotoGrid.clear(holder.cover);
         }
@@ -332,6 +370,7 @@ public final class ArchiveActivity extends ToolActivity {
 
     private static final class SectionHolder extends RecyclerView.ViewHolder {
         final TextView title;
+        /** 缓存 SectionHolder 这一行需要访问的子控件，后面绑定照片或数据时直接取用。 */
         SectionHolder(View view) { super(view); title = view.findViewById(R.id.archive_section_title); }
     }
 
@@ -339,6 +378,7 @@ public final class ArchiveActivity extends ToolActivity {
         final ImageView cover;
         final TextView title, note, badge;
 
+        /** 缓存 Holder 这一行需要访问的子控件，后面绑定照片或数据时直接取用。 */
         Holder(View view) {
             super(view);
             cover = view.findViewById(R.id.archive_cover);

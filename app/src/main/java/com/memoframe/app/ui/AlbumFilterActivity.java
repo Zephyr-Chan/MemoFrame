@@ -10,10 +10,12 @@ import java.util.Set;
 import java.util.List;
 import com.memoframe.app.media.AlbumRules;
 
-/** User-opened exclusion settings; no app selection dialog is shown during automatic scanning. */
+/** 列出可读取的相册，保存排除规则后让回顾重新筛选。
+ * User-opened exclusion settings; no app selection dialog is shown during automatic scanning. */
 public final class AlbumFilterActivity extends ToolActivity {
     private final CancellationSignal cancellation=new CancellationSignal();
     private final Set<String> excluded=new HashSet<>();
+    /** 读取已有相册排除范围，显示相册勾选项和保存入口。具体入口见 save。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);title("相册筛选");status.setText("默认允许所有系统已授权相册。勾选下面要排除的相册；不会删除文件。");
         run(()->stores.albumRules.discover(cancellation),albums->{
@@ -31,6 +33,7 @@ public final class AlbumFilterActivity extends ToolActivity {
         });
     }
 
+    /** 把用户在本页的勾选交给后台保存，处理中禁用重复提交，成功后再返回。 */
     private void save(List<AlbumRules.Album> albums, Set<String> chosen) {
         enableActions(false);
         run(() -> {
@@ -40,5 +43,6 @@ public final class AlbumFilterActivity extends ToolActivity {
         }, ignored -> finish());
     }
 
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy(){cancellation.cancel();super.onDestroy();}
 }

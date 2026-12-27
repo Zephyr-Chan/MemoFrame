@@ -8,14 +8,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Persists labels for drafts and exported works without coupling to their source tables. */
+/** 存储作品分类及草稿和成品的分类归属。
+ * Persists labels for drafts and exported works without coupling to their source tables. */
 public final class PortfolioStore {
     public record Category(long id, String name, boolean builtIn) {}
 
     private final MemoryDb db;
 
+    /** 保存数据库入口，查询和写入时复用这个连接管理器。 */
     public PortfolioStore(MemoryDb db) { this.db = db; }
 
+    /** 从分类表读取默认项与用户新建项，按已保存的顺序给档案筛选器使用。 */
     public List<Category> categories() {
         try (Cursor rows = db.getReadableDatabase().rawQuery(
                 "SELECT id,name,is_builtin FROM portfolio_category ORDER BY is_builtin DESC,name COLLATE NOCASE", null)) {
@@ -25,6 +28,7 @@ public final class PortfolioStore {
         }
     }
 
+    /** 读取项目到所属分类或站点的映射。涉及的数据表为 portfolio_assignment。 */
     public Map<String, Long> assignments() {
         Map<String, Long> result = new HashMap<>();
         try (Cursor rows = db.getReadableDatabase().rawQuery(
@@ -34,6 +38,7 @@ public final class PortfolioStore {
         return result;
     }
 
+    /** 将作品标识关联到所选分类，筛选时按这个关联取回。 */
     public void assign(String key, Long category) {
         if (key == null || key.isBlank() || key.length() > 2048) throw new IllegalArgumentException("无效的作品记录");
         SQLiteDatabase sql = db.getWritableDatabase();
@@ -45,6 +50,10 @@ public final class PortfolioStore {
         sql.insertWithOnConflict("portfolio_assignment", null, values, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
+    /**
+     * 对用户输入的分类名称做规范化与重复检查，再写入自建分类。
+     * 对照数据库中的 portfolio_category 表可以看到对应字段。
+     */
     public Category create(String name) {
         String clean = name == null ? "" : name.trim();
         int length = clean.codePointCount(0, clean.length());
@@ -61,6 +70,7 @@ public final class PortfolioStore {
         }
     }
 
+    /** 按标识删除指定记录。 */
     public boolean delete(long id) {
         return db.getWritableDatabase().delete("portfolio_category", "id=? AND is_builtin=0",
                 new String[]{Long.toString(id)}) == 1;

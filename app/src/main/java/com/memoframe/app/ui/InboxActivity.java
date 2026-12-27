@@ -9,13 +9,18 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** In-app inbox for local reminders and completed work. */
+/** 展示本地提醒并处理已读状态与目标页面跳转。
+ * In-app inbox for local reminders and completed work. */
 public final class InboxActivity extends ToolActivity {
+    /** 构造打开 InboxActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static Intent open(android.content.Context context) { return new Intent(context, InboxActivity.class); }
 
+    /** 绑定本地消息与未读状态。 */
     @Override protected void onCreate(Bundle state) { super.onCreate(state); }
+    /** 每次返回前台都调用 render，保证显示的是本次返回时的内容。 */
     @Override protected void onResume() { super.onResume(); render(); }
 
+    /** 用最新的编辑参数生成可显示的预览，操作完成前后同步页面可用状态。 */
     private void render() {
         title("通知收件箱");
         clearActions();
@@ -41,6 +46,7 @@ public final class InboxActivity extends ToolActivity {
                 }).show());
     }
 
+    /** 先取得该条提醒关联的媒体或事件，再按提醒类型跳转到对应内容。 */
     private void openNotice(LocalInbox.Notice notice) {
         stores.inbox.markRead(notice.id());
         switch (notice.destination()) {

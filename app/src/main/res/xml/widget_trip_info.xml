@@ -1,3 +1,4 @@
+<!-- 资源用途：行程组件的初始布局与尺寸。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="160dp" android:minHeight="72dp" android:targetCellWidth="2" android:targetCellHeight="1"
     android:resizeMode="horizontal" android:updatePeriodMillis="0" android:initialLayout="@layout/widget_trip"

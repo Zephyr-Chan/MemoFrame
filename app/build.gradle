@@ -1,12 +1,6 @@
+// 主模块使用标准 assets 目录，同时打包数据库脚本与演示素材。
 plugins {
     id 'com.android.application'
-}
-
-def memoAssets = layout.buildDirectory.dir('generated/memoFrameAssets')
-tasks.register('stageMemoAssets', Sync) {
-    into(memoAssets)
-    from('src/main/assets')
-    from(rootProject.file('docs/db')) { include '*.sql' }
 }
 
 android {
@@ -17,8 +11,8 @@ android {
         applicationId 'com.memoframe.app'
         minSdk 30
         targetSdk 36
-        versionCode 24
-        versionName '1.22.0'
+        versionCode 27
+        versionName '1.23.1'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
@@ -27,12 +21,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    sourceSets {
-        main.assets.setSrcDirs([memoAssets])
-    }
 }
 
-tasks.named('preBuild').configure { dependsOn('stageMemoAssets') }
 
 dependencies {
     implementation 'com.google.mediapipe:tasks-vision:0.10.29'

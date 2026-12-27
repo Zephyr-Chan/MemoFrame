@@ -1,3 +1,4 @@
+<!-- 布局：单项统计的数值和标题。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
     android:layout_marginTop="14dp" android:background="@drawable/row_background" android:padding="18dp">

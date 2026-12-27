@@ -1,3 +1,4 @@
+<!-- 布局：选项面板的可选行。 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/TileLabel" android:layout_width="match_parent" android:paddingVertical="12dp"
     android:paddingHorizontal="16dp" android:textSize="16sp" android:minHeight="54dp" />

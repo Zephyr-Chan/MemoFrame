@@ -13,6 +13,7 @@ import com.memoframe.app.media.Photo;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 收集本机动态正文、图片和可见范围并提交保存。 */
 public final class SocialComposeActivity extends ToolActivity {
     private final List<Photo> selected=new ArrayList<>();
     private EditText body,place;
@@ -22,6 +23,10 @@ public final class SocialComposeActivity extends ToolActivity {
     private String audience="PUBLIC";
     private String draftKey;
     private boolean saving,saved,restoring=true;
+    /**
+     * 从 view_social_compose.xml 绑定页面控件。
+     * 关联操作可从 render、clearDraft 的调用处定位。
+     */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);title("写一条动态");status.setText("照片与文字 · 保存到本机社群");
         var form=getLayoutInflater().inflate(R.layout.view_social_compose,null);
@@ -56,11 +61,13 @@ public final class SocialComposeActivity extends ToolActivity {
                 .setNegativeButton("继续写",null).setPositiveButton("放弃",(d,w)->{clearDraft();saved=true;finish();}).show();});
         render();
     }
+    /** 用最新的编辑参数生成可显示的预览，操作完成前后同步页面可用状态。 */
     private void render() {
         preview.replace(List.copyOf(selected));grid.setVisibility(selected.isEmpty()?View.GONE:View.VISIBLE);
         choose.setText("＋ 选择照片 · 已选 "+selected.size()+" / 9");
         visibility.setText("可见范围："+com.memoframe.app.social.SocialStore.visibilityLabel(audience));
     }
+    /** 正在提交或恢复草稿时忽略重复点击，校验图文和可见范围后才保存本机动态。 */
     private void save() {
         if(saving||restoring)return;
         String text=body.getText().toString(),location=place.getText().toString(),range=audience;
@@ -74,12 +81,14 @@ public final class SocialComposeActivity extends ToolActivity {
             saved=true;clearDraft();startActivity(SocialPostActivity.open(this,id));finish();
         },error->{saving=false;enableActions(true);choose.setEnabled(true);visibility.setEnabled(true);body.setEnabled(true);place.setEnabled(true);status.setText(errorMessage(error));});
     }
+    /** 失去焦点时，清空不再使用的引用。 */
     @Override protected void onPause() {
         super.onPause();if(saved||body==null)return;
         var ids=new org.json.JSONArray();for(Photo photo:selected)ids.put(photo.id());
         stores.preferences.edit().putString("social_draft_body",body.getText().toString()).putString("social_draft_place",place.getText().toString())
                 .putString("social_draft_visibility",audience).putString("social_draft_photos",ids.toString()).apply();
     }
+    /** 清除本次输入的临时草稿。 */
     private void clearDraft(){stores.preferences.edit().remove("social_draft_body").remove("social_draft_place")
             .remove("social_draft_visibility").remove("social_draft_photos").remove("social_draft_key").apply();}
 }

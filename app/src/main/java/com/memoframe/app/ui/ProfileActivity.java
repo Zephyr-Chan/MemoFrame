@@ -12,24 +12,25 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import androidx.appcompat.app.AlertDialog;
 import com.memoframe.app.MainActivity;
 import com.memoframe.app.R;
 import java.time.LocalDate;
 
-/** Local-only home for the app's organizing, creation, and account-level tools. */
+/** 个人中心入口，汇总用户资料、整理数据和共同相册等快捷操作。
+ * Local-only home for the app's organizing, creation, and account-level tools. */
 public final class ProfileActivity extends ToolActivity {
     private TextView[] values;
     private TextView accountName;
     private boolean importing;
 
+    /** 构造打开 ProfileActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static Intent open(Context context) { return new Intent(context, ProfileActivity.class); }
 
+    /** 绑定头像、社群名片与整理统计。关联操作可从 hero、addGrid 的调用处定位。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         title("个人中心");
-        action("登录／切换账户", () -> startActivity(new Intent(this,OnlineCommunityActivity.class)));
-        status.setText("照片、记忆与作品都保存在这台设备上。常用模块集中放在这里。");
+        status.setText("账户、整理与创作");
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
@@ -41,8 +42,8 @@ public final class ProfileActivity extends ToolActivity {
         page.addView(hero());
         page.addView(section("我的账户", "本机资料与社群记录"));
         addGrid(page,new Shortcut[]{
-                new Shortcut("账户资料","昵称、头像与简介",R.drawable.ic_profile,()->startActivity(new Intent(this,AccountActivity.class))),
-                new Shortcut("我的动态","打开社群 Mine",R.drawable.ic_community,()->startActivity(new Intent(this,MainActivity.class)
+                new Shortcut("本机资料","昵称、头像与简介",R.drawable.ic_profile,()->startActivity(new Intent(this,AccountActivity.class))),
+                new Shortcut("我的动态","查看本机发布的内容",R.drawable.ic_community,()->startActivity(new Intent(this,MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("tab",1).putExtra("community_scope","mine")))
         });
         addGrid(page,new Shortcut[]{
@@ -73,11 +74,11 @@ public final class ProfileActivity extends ToolActivity {
                         () -> startActivity(StoryActivity.create(this, 0))),
                 new Shortcut("作品档案", "草稿与已导出的作品", R.drawable.ic_archive,
                         () -> startActivity(ArchiveActivity.open(this))),
-                new Shortcut("时间线 Timeline", "按拍摄日期浏览", R.drawable.ic_calendar,
+                new Shortcut("时间线", "按拍摄日期浏览", R.drawable.ic_calendar,
                         () -> startActivity(new Intent(this, CalendarActivity.class)))
         });
 
-        page.addView(section("应用与后续", "本地功能与开发预留"));
+        page.addView(section("设置与共享", "提醒、偏好与好友协作"));
         addGrid(page, new Shortcut[]{
                 new Shortcut("通知收件箱", "回顾、创作与地点消息", R.drawable.ic_info,
                         () -> startActivity(InboxActivity.open(this))),
@@ -85,16 +86,30 @@ public final class ProfileActivity extends ToolActivity {
                         () -> startActivity(NotificationPreferencesActivity.open(this))),
                 new Shortcut("设置与统计", "主题、回顾与空间统计", R.drawable.ic_settings,
                         () -> startActivity(SettingsActivity.open(this))),
-                new Shortcut("共享空间", "角色与邀请模型已预留", R.drawable.ic_share, this::futureSharing)
+                new Shortcut("共同相册", "与好友一起收集照片", R.drawable.ic_share, () -> {
+                    boolean signed = new com.memoframe.app.social.CommunityClient(this).signedIn();
+                    startActivity(signed ? new Intent(this,SharedAlbumActivity.class)
+                            : new Intent(this,OnlineCommunityActivity.class).putExtra("albums",true));
+                })
         });
         page.addView(demoCard());
     }
 
+    /** 重新读取账号状态，确保登录或退出后显示当前用户的入口。具体入口见 loadStats。 */
     @Override protected void onResume() {
         super.onResume();
+        if (accountName != null) {
+            boolean online = new com.memoframe.app.social.CommunityClient(this).signedIn();
+            accountName.setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.ic_arrow,0);
+            accountName.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+            accountName.setContentDescription(online ? "打开在线账户" : "登录或注册在线账户");
+            accountName.setMaxLines(1);
+            accountName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
         if (values != null) loadStats();
     }
 
+    /** 为个人中心绑定头像和账号资料。通过 Intent 的 account 传递这次操作所需参数。 */
     private View hero() {
         LinearLayout card = column();
         card.setPadding(dp(21), dp(20), dp(21), dp(19));
@@ -112,9 +127,12 @@ public final class ProfileActivity extends ToolActivity {
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
         noteParams.topMargin = dp(8);
         card.addView(note, noteParams);
+        card.setOnClickListener(view -> startActivity(new Intent(this,OnlineCommunityActivity.class)
+                .putExtra("account",true)));
         return card;
     }
 
+    /** 创建个人中心的分区标题和容器，将这一组功能按次序放入对应区域。 */
     private View section(String title, String note) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -133,6 +151,7 @@ public final class ProfileActivity extends ToolActivity {
         return row;
     }
 
+    /** 把本机照片、整理历史等统计值按行放到资料页，按对应指标绑定详细统计入口。 */
     private TextView[] addStats(LinearLayout page) {
         TextView[] result = new TextView[4];
         String[] captions = {"张影像", "条记忆", "段行程", "件作品"};
@@ -145,7 +164,8 @@ public final class ProfileActivity extends ToolActivity {
             }
             LinearLayout tile = column();
             tile.setGravity(Gravity.CENTER_VERTICAL);
-            tile.setPadding(dp(14), dp(12), dp(12), dp(12));
+            tile.setMinimumHeight(dp(112));
+        tile.setPadding(dp(14), dp(12), dp(12), dp(12));
             tile.setBackgroundResource(R.drawable.row_background);
             TextView number = text("—", 23, R.color.ink);
             number.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -163,15 +183,16 @@ public final class ProfileActivity extends ToolActivity {
         return result;
     }
 
+    /** 把资料页快捷操作按可用栏宽排成网格，各项保留自己的跳转回调。 */
     private void addGrid(LinearLayout page, Shortcut[] shortcuts) {
         for (int i = 0; i < shortcuts.length; i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.addView(tile(shortcuts[i]), new LinearLayout.LayoutParams(0, dp(112), 1f));
+            row.addView(tile(shortcuts[i]), new LinearLayout.LayoutParams(0, -1, 1f));
             if (i + 1 < shortcuts.length) {
                 View gap = new View(this);
                 row.addView(gap, new LinearLayout.LayoutParams(dp(9), 1));
-                row.addView(tile(shortcuts[i + 1]), new LinearLayout.LayoutParams(0, dp(112), 1f));
+                row.addView(tile(shortcuts[i + 1]), new LinearLayout.LayoutParams(0, -1, 1f));
             }
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             rowParams.bottomMargin = dp(9);
@@ -179,8 +200,10 @@ public final class ProfileActivity extends ToolActivity {
         }
     }
 
+    /** 为文件夹或记忆事件创建预览控件，绑定图像、标题和打开入口。 */
     private View tile(Shortcut shortcut) {
         LinearLayout tile = column();
+        tile.setMinimumHeight(dp(112));
         tile.setPadding(dp(13), dp(12), dp(11), dp(10));
         tile.setBackgroundResource(R.drawable.row_background);
         ImageView icon = new ImageView(this);
@@ -193,7 +216,7 @@ public final class ProfileActivity extends ToolActivity {
         titleParams.topMargin = dp(7);
         tile.addView(title, titleParams);
         TextView note = text(shortcut.note(), 11, R.color.muted);
-        note.setMaxLines(1);
+        note.setMaxLines(2);
         note.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tile.addView(note);
         tile.setContentDescription(shortcut.title() + "，" + shortcut.note());
@@ -201,6 +224,7 @@ public final class ProfileActivity extends ToolActivity {
         return tile;
     }
 
+    /** 把随包样片的导入入口包装成演示卡片，点击后由后台加载样片并刷新展示。 */
     private View demoCard() {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -228,6 +252,7 @@ public final class ProfileActivity extends ToolActivity {
         return card;
     }
 
+    /** 导入演示内容，并刷新本机演示入口。通过 Intent 的 tab、demo 传递这次操作所需参数。 */
     private void loadSamples() {
         if (importing) return;
         importing = true;
@@ -248,6 +273,7 @@ public final class ProfileActivity extends ToolActivity {
         });
     }
 
+    /** 在后台汇总整理记录，把各项结果绑定到个人中心统计栏。 */
     private void loadStats() {
         run(() -> {
             var account = stores.social.account();
@@ -266,18 +292,14 @@ public final class ProfileActivity extends ToolActivity {
 
     private record ProfileHeader(String name, com.memoframe.app.media.Organizer.Profile counts) {}
 
-    private void futureSharing() {
-        new AlertDialog.Builder(this).setTitle("共享空间 · 后续迭代")
-                .setMessage("目前已为创建者、参与者、邀请状态与角色权限预留本地数据模型。账号、云端同步和多人实时操作尚未接入。")
-                .setPositiveButton("知道了", null).show();
-    }
-
+    /** 创建用于纵向排列内容的容器。 */
     private LinearLayout column() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         return layout;
     }
 
+    /** 创建文字控件并设置字号、文字颜色，返回给上层排版。 */
     private TextView text(String value, int size, int color) {
         TextView label = new TextView(this);
         label.setText(value);

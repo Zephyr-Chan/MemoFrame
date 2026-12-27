@@ -8,11 +8,13 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
+/** 从动态媒体读取片段，供剪辑和动图导出使用。 */
 final class MotionClip implements AutoCloseable {
     private final MediaMetadataRetriever reader=new MediaMetadataRetriever();
     private final File source;
     final long duration;
     private final int sourceWidth,sourceHeight;
+    /** 创建 MotionClip，保存context、input、embedded供后续方法使用。 */
     MotionClip(Context context,Uri input,boolean embedded)throws Exception{
         source=File.createTempFile("cut_",".mp4",context.getCacheDir());
         try{
@@ -37,6 +39,7 @@ final class MotionClip implements AutoCloseable {
             if(duration<100||Math.min(w,h)<1)throw new IllegalArgumentException("视频太短或无法解码");
         }catch(Exception e){close();throw e;}
     }
+    /** 选定视频轨道并按时间范围提取，输出可供预览和转码的片段。 */
     private void extract()throws IOException{
         try(var file=new RandomAccessFile(source,"rw")){
             byte[] head=new byte[(int)Math.min(1024*1024,file.length())];file.readFully(head);
@@ -57,10 +60,12 @@ final class MotionClip implements AutoCloseable {
             throw new IllegalArgumentException("未找到内嵌 MP4。若实况为照片和视频两个文件，请选择配对视频。");
         }
     }
+    /** 结合原始尺寸和方向计算输出宽高。 */
     private int[] dimensions(int edge){
         double scale=Math.min(1,edge/(double)Math.max(sourceWidth,sourceHeight));
         return new int[]{Math.max(16,(int)(sourceWidth*scale)/16*16),Math.max(16,(int)(sourceHeight*scale)/16*16)};
     }
+    /** 在指定时间位置取得用于预览或导出的画面。 */
     synchronized Bitmap frame(long ms,int width,int height){
         if(closed)throw new android.os.OperationCanceledException();
         var raw=reader.getScaledFrameAtTime(Math.max(0,Math.min(duration-1,ms))*1000,MediaMetadataRetriever.OPTION_CLOSEST,width,height);
@@ -68,7 +73,12 @@ final class MotionClip implements AutoCloseable {
         Bitmap scaled=Bitmap.createScaledBitmap(raw,width,height,true);if(scaled!=raw)raw.recycle();
         return scaled;
     }
+    /** 在预览尺寸下绘制当前内容，供用户确认后再导出大图。 */
     Bitmap preview(long ms){int[] size=dimensions(512);return frame(ms,size[0],size[1]);}
+    /**
+     * 在所选时间段依次取帧，将帧交给动图编码器输出。
+     * 通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     */
     void gif(OutputStream out,long start,long len,android.os.CancellationSignal signal)throws Exception{
         int[] size=dimensions(384);
         LoopGif gif=new LoopGif(out,size[0],size[1]);
@@ -79,6 +89,7 @@ final class MotionClip implements AutoCloseable {
         }
         gif.finish();
     }
+    /** 将用户选择的片段和封面写入动态照片成品。通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。 */
     void motion(Context context,OutputStream out,long start,long len,long cover,android.os.CancellationSignal signal)throws Exception{
         File video=File.createTempFile("motion_",".mp4",context.getCacheDir());
         try{
@@ -100,6 +111,7 @@ final class MotionClip implements AutoCloseable {
             }
         }finally{video.delete();}
     }
+    /** 读取视频时长、画幅和旋转信息，为时间刻度和输出尺寸提供依据。 */
     static byte[] metadata(long bytes,long timestamp){
         String xml="http://ns.adobe.com/xap/1.0/\0"+
             "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"+
@@ -111,6 +123,7 @@ final class MotionClip implements AutoCloseable {
             "</rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>";
         return xml.getBytes(StandardCharsets.UTF_8);
     }
+    /** 将选定的帧序列编码为目标媒体文件。通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。 */
     private void encode(File output,long start,long length,int width,int height,android.os.CancellationSignal signal)throws Exception{
         var format=MediaFormat.createVideoFormat("video/avc",width,height);
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
@@ -153,6 +166,7 @@ final class MotionClip implements AutoCloseable {
             }finally{mux.release();}
         }finally{codec.release();}
     }
+    /** 把当前帧的数据填入编码器需要的缓冲区。 */
     private static void fill(Bitmap image,Image.Plane[] planes){
         int w=image.getWidth(),h=image.getHeight();int[] row=new int[w];
         var yPlane=planes[0].getBuffer();var u=planes[1].getBuffer();var v=planes[2].getBuffer();
@@ -169,6 +183,7 @@ final class MotionClip implements AutoCloseable {
         }
     }
     private boolean closed;
+    /** 释放本次使用的资源。 */
     @Override public synchronized void close(){
         if(closed)return;
         closed=true;try{reader.release();}catch(Exception ignored){}source.delete();

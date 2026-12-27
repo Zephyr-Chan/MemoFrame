@@ -12,9 +12,11 @@ import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
 import com.memoframe.app.media.Organizer.Totals;
 
+/** 查询整理历史，把统计数字与每日贡献图绑定到页面。 */
 public final class StatsActivity extends AppCompatActivity {
     private int year=java.time.LocalDate.now().getYear();
     private int generation;
+    /** 从 activity_stats.xml 绑定页面控件。具体入口见 history。 */
     @Override protected void onCreate(Bundle state) {
         getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(state);
@@ -30,6 +32,7 @@ public final class StatsActivity extends AppCompatActivity {
         });
     }
 
+    /** 页面恢复时重新核对整理天数和每日记录。关联操作可从 history、bind 的调用处定位。 */
     @Override protected void onResume() {
         super.onResume();
         Stores stores = Stores.get(this);
@@ -49,6 +52,7 @@ public final class StatsActivity extends AppCompatActivity {
         }, error -> Toast.makeText(this, ScreenTasks.errorMessage(error), Toast.LENGTH_LONG).show());
     }
 
+    /** 读取选择区间的整理记录，为各日期显示照片数、视频数与当天合计。 */
     private void history(){
         Stores stores=Stores.get(this);int selected=year,token=++generation;
         ((TextView)findViewById(R.id.stats_year)).setText(year+" ▾");
@@ -74,12 +78,16 @@ public final class StatsActivity extends AppCompatActivity {
         });
     }
 
+    /** 把 year 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("year",year);super.onSaveInstanceState(state);}
 
+    /** 返回显示所需的尺寸。 */
     private String size(long bytes) { return Formatter.formatFileSize(this,bytes); }
+    /** 配置显示文字和排版。 */
     private void text(View root, int id, int label, Object... values) {
         ((TextView)root.findViewById(id)).setText(getString(label,values));
     }
+    /** 将比较的两张照片分别交给对应图片控件，按用户选择连接或独立控制缩放。 */
     private void bind(View pane, Totals items, boolean video) {
         text(pane,R.id.stat_title,video?R.string.stats_video_sum:R.string.stats_photo_sum,items.total());
         text(pane,R.id.stat_heart,R.string.stats_favorites,items.favorite());

@@ -10,6 +10,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import com.memoframe.app.story.Story;
 
+/** 将手势换算为图像的缩放和偏移，预览裁切范围。 */
 final class CropView extends View {
     private final Bitmap bitmap;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -18,6 +19,7 @@ final class CropView extends View {
     private float startX, startY;
     private final int rotation;
 
+    /** 调用父类初始化视图，再设置本控件显示或接收手势所需的初始状态。 */
     CropView(Context context, Bitmap bitmap, Story.Edit current) {
         super(context);
         this.bitmap = bitmap;
@@ -27,6 +29,7 @@ final class CropView extends View {
         setContentDescription("预览裁剪范围，拖动绘制矩形");
     }
 
+    /** 在画布上按先后次序绘制底色、位图、矩形。 */
     @Override protected void onDraw(Canvas canvas) {
         float scale = Math.min((float) getWidth() / bitmap.getWidth(), (float) getHeight() / bitmap.getHeight());
         float width = bitmap.getWidth() * scale, height = bitmap.getHeight() * scale;
@@ -41,6 +44,7 @@ final class CropView extends View {
         paint.setStyle(Paint.Style.FILL);
     }
 
+    /** 区分按下、移动和抬起事件，按当前手势决定是否继续消费触摸。 */
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (image.isEmpty()) return false;
         float x = Math.max(0, Math.min(1, (event.getX() - image.left) / image.width()));
@@ -60,6 +64,8 @@ final class CropView extends View {
         return true;
     }
 
+    /** 通过标准 View 点击入口分发操作，让触摸和辅助功能触发同一行为。 */
     @Override public boolean performClick() { super.performClick(); return true; }
+    /** 打开当前内容的编辑界面。 */
     Story.Edit edit() { return new Story.Edit(rotation, crop.left, crop.top, crop.right, crop.bottom); }
 }

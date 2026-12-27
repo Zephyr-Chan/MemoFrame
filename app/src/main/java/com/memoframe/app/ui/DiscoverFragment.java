@@ -25,12 +25,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Previews a selection before opening photo or video review. */
+/** 回顾首页，组合类型、时间范围和每组数量，并把本次选择交给回顾页。
+ * Previews a selection before opening photo or video review. */
 public final class DiscoverFragment extends Fragment {
     private Stores stores;
     private Category category;
     private List<Photo> photos = List.of();
-    private TextView startButton, shuffleButton, shortcut, batchButton, galleryButton;
+    private TextView startButton, shuffleButton, shortcut, batchButton;
     private ImageView left, front, right;
     private View fan, empty;
     private int batchSize, revision;
@@ -44,8 +45,10 @@ public final class DiscoverFragment extends Fragment {
     private ReviewRange range;
     private List<VideoStore.Clip> clips=List.of();
 
+    /** 把 fragment_discover.xml 交给父类，系统创建 Fragment 的视图时就按这份布局加载。 */
     public DiscoverFragment() { super(R.layout.fragment_discover); }
 
+    /** 绑定回顾范围、每组张数和开始入口，准备照片封面及系统相册变化监听。 */
     @Override public void onViewCreated(View root, Bundle state) {
         stores = Stores.get(requireContext());
         try{range=ReviewRange.parse(stores.preferences.getString("review_start",""),stores.preferences.getString("review_end",""));}
@@ -66,7 +69,6 @@ public final class DiscoverFragment extends Fragment {
         startButton = root.findViewById(R.id.begin);
         shuffleButton = root.findViewById(R.id.redraw);
         shortcut = root.findViewById(R.id.home_shortcut);
-        galleryButton = root.findViewById(R.id.home_all);
         left = root.findViewById(R.id.fan_left);
         front = root.findViewById(R.id.fan_front);
         right = root.findViewById(R.id.fan_right);
@@ -82,7 +84,6 @@ public final class DiscoverFragment extends Fragment {
         startButton.setOnClickListener(v -> startReview());
         fan.setOnClickListener(v -> startReview());
         UiMotion.press(fan);
-        galleryButton.setOnClickListener(v -> ((MainActivity) requireActivity()).open(2));
         root.findViewById(R.id.discover_profile).setOnClickListener(v ->
                 startActivity(ProfileActivity.open(requireContext())));
         root.findViewById(R.id.discover_settings).setOnClickListener(v -> startActivity(SettingsActivity.open(requireContext())));
@@ -125,15 +126,18 @@ public final class DiscoverFragment extends Fragment {
         });
     }
 
+    /** 把当前回顾类型映射到单选按钮 ID。 */
     private int selectedModeId() {
         if (videoMode) return R.id.review_videos;
         return category == Category.SCREENSHOTS ? R.id.review_screenshots : R.id.review_photos;
     }
 
+    /** 根据当前屏幕密度，把布局所用的 dp 换算成像素。 */
     private float dp(int value) {
         return value * getResources().getDisplayMetrics().density;
     }
 
+    /** 恢复系统媒体监听，按当前授权范围判断是否需要重新查询。具体入口见 refresh。 */
     @Override public void onResume() {
         super.onResume();
         mediaWatch.start();
@@ -143,8 +147,10 @@ public final class DiscoverFragment extends Fragment {
         }
         if (!working) refresh(Refresh.SCAN);
     }
+    /** 暂时离开页面时停止 mediaWatch 的更新，回到前台再接收变化。 */
     @Override public void onPause(){mediaWatch.stop();super.onPause();}
 
+    /** 根据当前分类列出可选项，选择后刷新对应内容。 */
     private void chooseCategory() {
         if(videoMode)return;
         Category[] options = {Category.ALL,Category.FAVORITES,Category.DEMO};
@@ -152,6 +158,7 @@ public final class DiscoverFragment extends Fragment {
                 Arrays.asList(options).indexOf(category), which -> { category = options[which]; refresh(category == Category.DEMO ? Refresh.DEMO : Refresh.FILTER); });
     }
 
+    /** 打开时间范围选择器，把最后确认的日期交给 setRange。 */
     private void chooseRange() {
         LocalDate today = LocalDate.now();
         ChoiceSheet.show(requireContext(),"回顾时间范围",new String[]{"全部时间","最近 7 天","最近 30 天","最近一年","自定义日期"},-1,at->{
@@ -173,12 +180,14 @@ public final class DiscoverFragment extends Fragment {
             });
         });
     }
+    /** 更新回顾的起止范围，再据此刷新候选及时间标签。 */
     private void setRange(LocalDate start,LocalDate end){
         range=new ReviewRange(start,end);
         updateRangeLabel();
         stores.preferences.edit().putString("review_start",start==null?"":start.toString()).putString("review_end",end==null?"":end.toString()).apply();
         refresh(Refresh.FILTER);
     }
+    /** 以今天的月日查找往年照片，打开对应那一天的内容。 */
     private void anniversary() {
         ScreenTasks.run(this, () -> stores.review.anniversaries(LocalDate.now()), days -> {
             if (days.isEmpty()) {
@@ -192,6 +201,7 @@ public final class DiscoverFragment extends Fragment {
         }, error -> Toast.makeText(requireContext(), ScreenTasks.errorMessage(error), Toast.LENGTH_SHORT).show());
     }
 
+    /** 让用户调整一组照片的数量，确认后只改组大小。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void chooseBatch(){
         if(videoMode)return;
         int[] values={10,20,30,50,100};
@@ -207,6 +217,7 @@ public final class DiscoverFragment extends Fragment {
             }));dialog.show();
         });
     }
+    /** 更新每组数量并重算当前组，保留已选择的起止日期。 */
     private void setBatch(int amount) {
         batchSize = amount;
         stores.preferences.edit().putInt("batch_size", amount).apply();
@@ -215,6 +226,7 @@ public final class DiscoverFragment extends Fragment {
 
     private enum Refresh { FILTER, SCAN, RESCAN, SHUFFLE, DEMO, SCAN_DEMO }
 
+    /** 按回顾类型、日期与数量加载预览，异步完成后更新当前组。回调要核对本轮 revision，较早发起的任务不能覆盖后来的结果。 */
     private void refresh(Refresh reason) {
         boolean demo = reason == Refresh.DEMO || reason == Refresh.SCAN_DEMO;
         boolean checkAccess = reason == Refresh.SCAN || reason == Refresh.SCAN_DEMO || reason == Refresh.RESCAN;
@@ -267,6 +279,7 @@ public final class DiscoverFragment extends Fragment {
         }, failed);
     }
 
+    /** 用当前日期边界和类型更新筛选提示，起止为空时显示全时段。 */
     private void updateRangeLabel() {
         if (getView() == null || range == null) return;
         TextView rangeLabel=requireView().findViewById(R.id.home_range);
@@ -277,6 +290,7 @@ public final class DiscoverFragment extends Fragment {
         rangeLabel.setEnabled(true);rangeLabel.setAlpha(1f);
     }
 
+    /** 取出本轮候选的代表照片填入封面，同时更新开始按钮与空组提示。 */
     private void renderPreview() {
         for(int id:new int[]{R.id.review_photos,R.id.review_videos,R.id.review_screenshots})requireView().findViewById(id).setEnabled(!working);
         batchButton.setText(videoMode?"竖屏视频回顾":"每组 "+batchSize+" 张 ▾");
@@ -285,7 +299,7 @@ public final class DiscoverFragment extends Fragment {
         batchButton.setContentDescription(videoMode?"竖屏视频回顾":"每组照片数量，当前 "+batchSize+" 张");
         if(videoMode){
             ((TextView)requireView().findViewById(R.id.home_category)).setText("视频回顾");
-            startButton.setText("开始视频回顾");shortcut.setVisibility(View.GONE);shuffleButton.setVisibility(View.INVISIBLE);
+            startButton.setText("开始视频回顾");shortcut.setVisibility(View.GONE);shuffleButton.setVisibility(View.GONE);
             ImageView[] views={front,left,right};
             for(int i=0;i<views.length;i++){
                 ImageView image=views[i];Glide.with(this).clear(image);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -325,6 +339,7 @@ public final class DiscoverFragment extends Fragment {
         }
     }
 
+    /** 把本次回顾所选项目及范围交给浏览页面，让开始时看到的内容与预览一致。 */
     private void startReview() {
         if (working) return;
         if(videoMode){((ReviewHubFragment)requireParentFragment()).show(true);return;}
@@ -341,6 +356,7 @@ public final class DiscoverFragment extends Fragment {
                 .putExtra("range_start",range.start()==null?"":range.start().toString()).putExtra("range_end",range.end()==null?"":range.end().toString()));
     }
 
+    /** 视图销毁前，取消尚未完成的任务、清空不再使用的引用。 */
     @Override public void onDestroyView() {
         revision++;
         working = false;

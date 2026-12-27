@@ -7,17 +7,20 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import androidx.core.graphics.ColorUtils;
 
-/** A low-contrast tonal background sampled from the current photograph. */
+/** 从封面图取色，驱动背景色过渡并在离开时停止动画。
+ * A low-contrast tonal background sampled from the current photograph. */
 final class Mood {
     private final View root;
     private int current = 0xff426981;
     private ValueAnimator fade;
 
+    /** 初始化 Mood，将根布局保存在实例中。 */
     Mood(View root) {
         this.root = root;
         apply(current);
     }
 
+    /** 只从仍然有效的位图取样，以当前背景色作为渐变动画的起点。 */
     void update(Bitmap bitmap) {
         if (bitmap == null || bitmap.isRecycled()) return;
         int r = 0, g = 0, b = 0;
@@ -39,6 +42,7 @@ final class Mood {
         fade.start();
     }
 
+    /** 记录这帧的颜色并应用到背景渐变，让后续过渡从最新颜色继续。 */
     private void apply(int color) {
         current = color;
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{
@@ -46,5 +50,6 @@ final class Mood {
                 ColorUtils.blendARGB(color, 0xff101722, .67f), 0xff0c111a}));
     }
 
+    /** 结束正在运行的操作。 */
     void stop() { if (fade != null) fade.cancel(); }
 }

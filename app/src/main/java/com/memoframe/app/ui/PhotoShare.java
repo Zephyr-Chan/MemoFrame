@@ -11,9 +11,12 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 把可供其他应用读取的媒体地址交给系统分享面板。 */
 final class PhotoShare {
+    /** 本类只提供静态入口，隐藏构造方法以免调用方创建多余实例。 */
     private PhotoShare() {}
 
+    /** 先确定发起分享所需的读取或保存条件，满足后再将照片地址交给系统分享入口。 */
     static Intent request(Context context, List<Photo> photos) {
         if (photos.isEmpty()) throw new IllegalArgumentException("请先选择照片");
         ArrayList<Uri> streams = new ArrayList<>();
@@ -34,6 +37,7 @@ final class PhotoShare {
         return send.setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
+    /** 确定本次操作的候选。 */
     static void choose(Context context, List<Photo> photos) {
         try { context.startActivity(Intent.createChooser(request(context, photos), "分享照片")); }
         catch (RuntimeException e) { Toast.makeText(context, "照片暂时无法分享", Toast.LENGTH_SHORT).show(); }

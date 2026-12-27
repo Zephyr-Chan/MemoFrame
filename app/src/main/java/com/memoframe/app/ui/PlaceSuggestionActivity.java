@@ -6,15 +6,19 @@ import com.memoframe.app.trip.PlaceIndexer;
 import com.memoframe.app.trip.TripWidget;
 import java.util.Locale;
 
-/** Manual review queue for GPS estimates inferred from nearby photographs. */
+/** 列出需要人工确认的推断地点，把复核结果写回照片记录。
+ * Manual review queue for GPS estimates inferred from nearby photographs. */
 public final class PlaceSuggestionActivity extends ToolActivity {
+    /** 绑定待人工确认的地点列表。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         title("复核附近照片位置");
     }
 
+    /** 每次返回前台都调用 refresh，保证显示的是本次返回时的内容。 */
     @Override protected void onResume() { super.onResume(); refresh(); }
 
+    /** 从位置仓库重取还没有复核的附近地点建议，按推断来源和数量重建界面。 */
     private void refresh() {
         run(() -> stores.places.pending(), suggestions -> {
             status.setText(suggestions.isEmpty() ? "没有待复核地点" : suggestions.size() + " 张缺少 GPS 的照片有附近位置候选。每条都需要你确认。 ");
@@ -38,6 +42,7 @@ public final class PlaceSuggestionActivity extends ToolActivity {
         });
     }
 
+    /** 逐项展示推断的相片位置，用户确认后才应用该建议。 */
     private void review(PlaceIndexer.Suggestion item) {
         String detail = "位置由相邻时间的 GPS 照片估算。\n时间差 " + (item.deltaMs() / 60_000) + " 分钟，置信度 "
                 + Math.round(item.confidence() * 100) + "%。\n"
@@ -48,6 +53,7 @@ public final class PlaceSuggestionActivity extends ToolActivity {
                 .setPositiveButton("确认并用于行程", (dialog, which) -> decide(item, true)).show();
     }
 
+    /** 根据用户接受还是忽略更新当前建议，处理完毕后刷新剩余待审核条目。 */
     private void decide(PlaceIndexer.Suggestion item, boolean accept) {
         run(() -> {
             stores.places.review(item.photo().id(), accept);

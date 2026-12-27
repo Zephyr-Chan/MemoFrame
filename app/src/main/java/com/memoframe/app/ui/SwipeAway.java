@@ -5,11 +5,13 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
-/** Lock onto a single upward stroke. Horizontal paging and two-finger zoom always take precedence. */
+/** 跟踪触摸距离，达到条件时通知页面完成滑动操作。
+ * Lock onto a single upward stroke. Horizontal paging and two-finger zoom always take precedence. */
 final class SwipeAway {
     private float x, y, threshold;
     private boolean blocked, dragging, armed;
 
+    /** 按按下、移动和抬起的顺序接收手势，决定是否继续接管这次触摸。 */
     void onTouch(View view, MotionEvent e, boolean enabled, Runnable remove) {
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {

@@ -1,3 +1,4 @@
+<!-- 矢量图标：应用标识。路径使用统一的视口坐标，按控件尺寸缩放。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
     <path android:fillColor="#355F4C" android:pathData="M12,2H36Q46,2 46,12V36Q46,46 36,46H12Q2,46 2,36V12Q2,2 12,2Z" />

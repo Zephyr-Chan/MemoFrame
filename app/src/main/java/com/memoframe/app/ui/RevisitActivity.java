@@ -29,6 +29,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 
+/** 用旧照作为参照打开相机，保存回访拍摄和对齐结果。 */
 public final class RevisitActivity extends ToolActivity {
     private final androidx.activity.result.ActivityResultLauncher<String> askCamera = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), allowed -> {
@@ -48,10 +49,12 @@ public final class RevisitActivity extends ToolActivity {
     private Alignment restored = Alignment.original();
     private int slider = 45;
 
+    /** 构造打开 RevisitActivity 的 Intent，用 mode、event、item 传递入口参数。 */
     public static Intent open(Context context, String mode, long event, long item) {
         return new Intent(context, RevisitActivity.class).putExtra("mode", mode).putExtra("event", event).putExtra("item", item);
     }
 
+    /** 从 Intent 读出入口参数，初始化旧照对齐和相机预览。关联操作可从 camera、compare 的调用处定位。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         mode = getIntent().getStringExtra("mode");
@@ -76,6 +79,7 @@ public final class RevisitActivity extends ToolActivity {
         }
     }
 
+    /** 把 scale、x、y、slider 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         Alignment transform = aligned == null ? restored : aligned.alignment();
         state.putFloat("scale", transform.scale());
@@ -85,6 +89,7 @@ public final class RevisitActivity extends ToolActivity {
         super.onSaveInstanceState(state);
     }
 
+    /** 组件销毁前，丢弃未确认的临时内容、清空不再使用的引用。 */
     @Override protected void onDestroy() {
         if (provider != null) provider.unbindAll();
         if (first != null) first.recycle();
@@ -93,6 +98,7 @@ public final class RevisitActivity extends ToolActivity {
         super.onDestroy();
     }
 
+    /** 把旧照参考层和相机预览叠在同一取景区，允许拖动、缩放和调节透明度后再拍摄。 */
     private void camera() {
         title("时光复拍");
         status.setText("拖动或双指缩放参考图，调整透明度后拍摄。");
@@ -113,6 +119,7 @@ public final class RevisitActivity extends ToolActivity {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera();
     }
 
+    /** 将 CameraX 用例绑定到当前页面的生命周期。后台结果到达时如果页面已经关闭，就跳过本次界面更新。 */
     private void bindCamera() {
         shutter.setEnabled(false);
         shutter.setTitle("正在开启相机…");
@@ -137,6 +144,7 @@ public final class RevisitActivity extends ToolActivity {
         }, ContextCompat.getMainExecutor(this));
     }
 
+    /** 通过 CameraX 拍摄当前画面，将成片交给旧照对比页确认。后台结果到达时如果页面已经关闭，就跳过本次界面更新。 */
     private void takePhoto() {
         if (captured || saving || camera == null) return;
         File destination;
@@ -151,6 +159,7 @@ public final class RevisitActivity extends ToolActivity {
         camera.setTargetRotation(previewView.getDisplay().getRotation());
         camera.takePicture(new ImageCapture.OutputFileOptions.Builder(destination).build(),
                 ContextCompat.getMainExecutor(this), new ImageCapture.OnImageSavedCallback() {
+                    /** 拍摄完成后把刚写入的文件交给对照预览。 */
                     @Override public void onImageSaved(ImageCapture.OutputFileResults output) {
                         saving = false;
                         if (isDestroyed() || isFinishing()) { discard(destination); return; }
@@ -159,6 +168,7 @@ public final class RevisitActivity extends ToolActivity {
                         finish();
                     }
 
+                    /** 接收异步失败原因，交给调用方决定后续显示。 */
                     @Override public void onError(ImageCaptureException error) {
                         saving = false;
                         discard(destination);
@@ -171,6 +181,7 @@ public final class RevisitActivity extends ToolActivity {
 
     private record Pair(Bitmap before, Bitmap after) {}
 
+    /** 将原照与新拍照片放在同一界面供用户比较。 */
     private void compare() {
         title("今昔对比");
         status.setText("拖动或缩放新图对齐，使用滑杆切换可见范围。不同视角需手动调整。");
@@ -180,6 +191,7 @@ public final class RevisitActivity extends ToolActivity {
         });
     }
 
+    /** 将过去保存的回访记录按原图和复拍照成组展示，点击后回到这对照片的对比页。 */
     private void saved() {
         run(() -> stores.revisits.get(record), revisit -> {
             title("已保存的今昔对比");
@@ -199,6 +211,7 @@ public final class RevisitActivity extends ToolActivity {
         });
     }
 
+    /** 展示原照片和本次回访照，并让控件恢复这组记录保存的对齐效果。 */
     private void showPair(Pair pair, Alignment initial) {
         first = pair.before();
         second = pair.after();
@@ -211,6 +224,7 @@ public final class RevisitActivity extends ToolActivity {
         action("重置手动对齐", () -> aligned.align(Alignment.original()));
     }
 
+    /** 读取一组已经保存的回访对照记录。 */
     private Pair loadPair(Photo reference, Uri newImage) throws IOException {
         Bitmap before = decode(reference);
         try {
@@ -221,6 +235,7 @@ public final class RevisitActivity extends ToolActivity {
         }
     }
 
+    /** 以保存标记拦截重复提交，在后台关联照片与事件，结果返回后再恢复页面操作。 */
     private void save() {
         if (saving) return;
         saving = true;
@@ -238,6 +253,7 @@ public final class RevisitActivity extends ToolActivity {
         });
     }
 
+    /** 按本次回访入口查询旧照对比记录，把每对原照和复拍照绑定为可重新打开的预览。 */
     private void list() {
         title("事件回访");
         run(() -> stores.revisits.forEvent(event), revisits -> {
@@ -252,11 +268,13 @@ public final class RevisitActivity extends ToolActivity {
         });
     }
 
+    /** 将源图像解码为适合当前用途的位图。 */
     private Bitmap decode(Photo photo) throws IOException {
         if (photo == null) throw new IOException("Reference photo is missing");
         return PhotoBitmaps.decode(getContentResolver(), photo.uri(getFilesDir()), 1600);
     }
 
+    /** 为对齐参数建立刻度范围，将滑块数值交给绘图回调更新叠层。 */
     private void slider(String description, java.util.function.IntConsumer changed) {
         action(description, () -> {
             SeekBar seek = new SeekBar(this);
@@ -265,11 +283,14 @@ public final class RevisitActivity extends ToolActivity {
             seek.setMax(100);
             seek.setProgress(slider);
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                /** 从滑块取得新数值传给编辑回调，界面据此更新当前效果。 */
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                     slider = value;
                     changed.accept(value);
                 }
+                /** 开始拖动时不更改媒体，实际处理放在滑块数值改变时。 */
                 @Override public void onStartTrackingTouch(SeekBar bar) {}
+                /** 进度变化已在拖动回调中同步，松开时无需重复提交。 */
                 @Override public void onStopTrackingTouch(SeekBar bar) {}
             });
             new AlertDialog.Builder(this).setTitle(description).setView(seek)
@@ -277,6 +298,7 @@ public final class RevisitActivity extends ToolActivity {
         });
     }
 
+    /** 放弃尚未确认的临时结果。 */
     private static void discard(File file) {
         try { Files.deleteIfExists(file.toPath()); }
         catch (IOException error) { android.util.Log.w("MemoFrame", "Could not remove a temporary capture"); }

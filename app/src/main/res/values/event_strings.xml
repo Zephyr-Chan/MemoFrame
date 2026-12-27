@@ -1,3 +1,4 @@
+<!-- 资源：记忆事件编辑提示。 -->
 <resources>
     <string name="event_name">事件标题</string>
     <string name="event_story">故事或备注</string>

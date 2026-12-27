@@ -1,3 +1,4 @@
+<!-- 资源用途：设备迁移和备份范围。 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="database" path="." />

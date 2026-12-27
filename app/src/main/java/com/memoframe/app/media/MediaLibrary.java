@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.IntConsumer;
 
+/** 通过系统媒体库查询设备照片，处理拍摄时间与访问范围。 */
 public final class MediaLibrary {
     public static final int PAGE_SIZE = 60;
     public static final String VISIBLE = "((a.private_path IS NOT NULL OR a.source_access='AVAILABLE')"
@@ -34,6 +35,7 @@ public final class MediaLibrary {
     private final ContentResolver resolver;
     private final MemoryDb db;
 
+    /** 保存数据库入口，查询和写入时复用这个连接管理器。 */
     public MediaLibrary(Context context, MemoryDb db) {
         this.context = context;
         this.db = db;
@@ -44,7 +46,8 @@ public final class MediaLibrary {
             + " AND NOT EXISTS(SELECT 1 FROM cleanup_queue q WHERE q.asset_id=a.id)";
     static final String ACTIVE = NOT_QUEUED + " AND a.source_access<>'TRASHED'";
 
-    /** Common review and reminder criteria. The caller applies its own date window. */
+    /** 组合回顾候选使用的基础表和过滤条件，使不同抽片入口遵守一致的相册范围。
+     *  Common review and reminder criteria. The caller applies its own date window. */
     public String reviewSource() {
         String where = ACTIVE;
         if (PhotoAccess.scope(context) == PhotoAccess.Scope.NONE) {
@@ -55,18 +58,22 @@ public final class MediaLibrary {
                 + " WHERE ea.asset_id=a.id AND e.hidden=1)";
     }
 
+    /** 读取手账日期范围内可用的照片。 */
     public List<Photo> journalPhotos() {
         return read("SELECT a.* FROM media_asset a WHERE " + NOT_QUEUED + " ORDER BY a.captured_at DESC,a.id DESC");
     }
 
+    /** 选择创作入口可以使用的封面。 */
     public List<Photo> creationCovers() {
         return read("SELECT a.* FROM media_asset a WHERE " + NOT_QUEUED + " ORDER BY a.favorite DESC,a.captured_at DESC LIMIT 2");
     }
 
+    /** 筛出可以参与画面分析的照片。 */
     public List<Photo> adviceCandidates() {
         return read("SELECT a.* FROM media_asset a WHERE " + ACTIVE + " ORDER BY a.captured_at DESC,a.id DESC LIMIT 36");
     }
 
+    /** 从授权范围和排除规则确定本轮可以扫描的照片，按批次保存索引并报告进度。核对旧条目时要区分部分授权和完整相册，防止把暂时看不到当成原片已经消失。 */
     public int scan(CancellationSignal cancel, IntConsumer progress) {
         PhotoAccess.Scope scope = PhotoAccess.scope(context);
         Set<String> seen = new HashSet<>();
@@ -110,6 +117,10 @@ public final class MediaLibrary {
         return seen.size();
     }
 
+    /**
+     * 在同一批次里记录已扫描照片，减少逐张提交的开销。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     private void saveBatch(List<ContentValues> batch) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -128,6 +139,10 @@ public final class MediaLibrary {
         batch.clear();
     }
 
+    /**
+     * 根据本轮扫描见过的标识更新索引可见性，保留其他表中的引用。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     private void hideUnseen(Set<String> seen) {
         List<String> stale = new ArrayList<>();
         SQLiteDatabase sql = db.getWritableDatabase();
@@ -142,6 +157,7 @@ public final class MediaLibrary {
         }
     }
 
+    /** 读取用户在系统选择器中授权的项目，记录来源和拍摄时间。涉及的数据表为 media_asset，以占位参数限制查询范围。 */
     public int importPicked(List<Uri> uris) {
         List<ContentValues> batch = new ArrayList<>();
         for (Uri uri : uris) {
@@ -177,6 +193,7 @@ public final class MediaLibrary {
         return count;
     }
 
+    /** 从选择器返回的内容地址读取原始拍摄信息，缺失时按可用的日期字段回退。 */
     private static long pickerTaken(ContentResolver resolver, Uri uri) {
         try (var stream = resolver.openInputStream(uri)) {
             if (stream == null) return 0;
@@ -192,6 +209,7 @@ public final class MediaLibrary {
             return 0;
         }
     }
+    /** 重新确认系统选择器给出的媒体地址是否仍可读取。涉及的数据表为 media_asset。 */
     public void checkPickerAccess() {
         List<String> unavailable = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT id,source_uri FROM media_asset WHERE source_kind='PICKER'"
@@ -207,14 +225,17 @@ public final class MediaLibrary {
         for (String id : unavailable) access(id, "UNAVAILABLE");
     }
 
+    /** 用默认参数调用 page 的完整重载，直接把执行结果传回上层。 */
     public List<Photo> page(String filter, LocalDate date, int offset) {
         return page(filter, date, "", offset, PAGE_SIZE);
     }
 
+    /** 用默认参数调用 page 的完整重载，直接把执行结果传回上层。 */
     public List<Photo> page(String filter, LocalDate date, String query, int offset, int limit) {
         return page(filter, date, query, offset, limit, false);
     }
 
+    /** 按当前筛选条件和查询位置读取一页照片，为图库滚动追加提供数据。 */
     public List<Photo> page(String filter, LocalDate date, String query, int offset, int limit, boolean pendingOnly) {
         List<String> args = new ArrayList<>();
         String where = VISIBLE + filters(filter, date, query, pendingOnly, args);
@@ -224,7 +245,8 @@ public final class MediaLibrary {
                 + " ORDER BY a.captured_at DESC,a.id DESC LIMIT ? OFFSET ?", args.toArray(new String[0]));
     }
 
-    /** Additional bound conditions shared by the gallery and the randomized viewer. */
+    /** 从当前入口选择对应的 SQL 条件，组合相册和日期参数，查询结果供当前图库复用。
+     *  Additional bound conditions shared by the gallery and the randomized viewer. */
     public static String filters(String filter, LocalDate date, String query, boolean pendingOnly, List<String> args) {
         String where = "";
         if ("favorites".equals(filter)) where += " AND a.favorite=1";
@@ -311,13 +333,15 @@ public final class MediaLibrary {
         return where;
     }
 
+    /** 生成用于识别截屏来源的 SQL 条件。 */
     private static String screenshotCondition() {
         String source = "lower(coalesce(a.bucket_name,'')||'/'||a.display_name)";
         return "(" + source + " LIKE '%screenshot%' OR " + source + " LIKE '%截屏%' OR "
                 + source + " LIKE '%截图%')";
     }
 
-    /** Freeze just the matching IDs so changing a favorite cannot shift adjacent pages mid-swipe. */
+    /** 按当前图库排序取回照片标识。涉及的数据表为 media_asset。
+     *  Freeze just the matching IDs so changing a favorite cannot shift adjacent pages mid-swipe. */
     public long[] galleryIds(String filter, LocalDate date, String query) {
         List<String> args = new ArrayList<>();
         String where = VISIBLE + filters(filter, date, query == null ? "" : query, false, args);
@@ -329,6 +353,7 @@ public final class MediaLibrary {
         }
     }
 
+    /** 取得指定位置的照片。 */
     public Photo photo(long id) {
         List<Photo> photos = read("SELECT * FROM media_asset WHERE id=?", id(id));
         return photos.isEmpty() ? null : photos.get(0);
@@ -336,12 +361,17 @@ public final class MediaLibrary {
 
     public record Album(String name, int count, long bytes) {}
 
+    /** 读取可选相册。 */
     public List<String> albums() {
         List<String> result = new ArrayList<>();
         for (Album album : albumSummary()) result.add(album.name());
         return result;
     }
 
+    /**
+     * 按设备提供的相册身份组织可见照片统计，向筛选页提供各组的数量和代表图。
+     * 涉及的数据表为 media_asset、cleanup_queue。
+     */
     public List<Album> albumSummary() {
         List<Album> result = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT coalesce(nullif(trim(a.bucket_name),''),'未分类'),"
@@ -353,6 +383,7 @@ public final class MediaLibrary {
         return result;
     }
 
+    /** 比对相册的名称、相对目录与分组标识，判断当前媒体是否落入选定范围。 */
     public List<Photo> inAlbumRange(String album, long startAt, long endAt) {
         if (endAt < startAt) throw new IllegalArgumentException("日期范围不正确");
         String where = VISIBLE + " AND a.captured_at>=? AND a.captured_at<=?"
@@ -372,6 +403,7 @@ public final class MediaLibrary {
         return result;
     }
 
+    /** 从当前类型和日期范围构造查询条件，参数与占位符保持相同顺序，供数量查询与照片列表复用。 */
     public List<Photo> selection(long[] ids) {
         List<Photo> result = new ArrayList<>(ids.length);
         for (long id : ids) {
@@ -382,6 +414,10 @@ public final class MediaLibrary {
         return result;
     }
 
+    /**
+     * 在一个事务内按标识逐项改变收藏值，让多选收藏操作整体生效。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void favoriteAll(long[] ids, boolean value) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -393,6 +429,7 @@ public final class MediaLibrary {
         }
     }
 
+    /** 读取持久化记录的各个字段，将它们还原为本机数据对象。 */
     public List<Photo> read(String query, String... args) {
         List<Photo> photos = new ArrayList<>();
         try (Cursor cursor = db.getReadableDatabase().rawQuery(query, args)) {
@@ -401,12 +438,17 @@ public final class MediaLibrary {
         return photos;
     }
 
+    /** 把收藏值传给共用的整理更新入口，其余复核字段保持原状。 */
     public void favorite(long id, boolean value) {
         setReview(id, value, null);
     }
 
     public record ReviewState(long id, boolean favorite, boolean reviewed, Long queuedAt) {}
 
+    /**
+     * 逐项展示推断的相片位置，用户确认后才应用该建议。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public ReviewState review(long id, String action) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -428,6 +470,10 @@ public final class MediaLibrary {
         }
     }
 
+    /**
+     * 从最近一次可撤销记录中恢复条目，同步画面和本轮计数。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void undo(ReviewState previous) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -441,6 +487,7 @@ public final class MediaLibrary {
         }
     }
 
+    /** 给目标照片写入待清理标记与时间，原片留给用户在清理页复核。 */
     private void stage(long id, long time) {
         ContentValues values = new ContentValues();
         values.put("asset_id", id);
@@ -448,6 +495,10 @@ public final class MediaLibrary {
         db.getWritableDatabase().insertWithOnConflict("cleanup_queue", null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
+    /**
+     * 根据回顾中用户确认的决定更新待整理队列，供最终清理动作核对。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void stageReviewed(long[] ids) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -459,14 +510,20 @@ public final class MediaLibrary {
         }
     }
 
+    /** 读取仍待确认的媒体记录。 */
     public List<Photo> queued() {
         return read("SELECT a.* FROM cleanup_queue q JOIN media_asset a ON a.id=q.asset_id ORDER BY q.staged_at DESC");
     }
 
+    /** 从待清理记录撤下指定照片，使它重新出现在可用列表中。 */
     public void unstage(long id) {
         db.getWritableDatabase().delete("cleanup_queue", "asset_id=?", new String[]{id(id)});
     }
 
+    /**
+     * 查询阻止清理的引用或访问条件，返回页面可显示的原因。
+     * 涉及的数据表为 event_asset、creation_item、revisit_record，以占位参数限制查询范围。
+     */
     public String cleanupBlock(Photo photo) {
         if (photo.favorite()) return "珍藏照片受保护";
         String id = id(photo.id());
@@ -482,6 +539,7 @@ public final class MediaLibrary {
         return null;
     }
 
+    /** 从候选项中筛出当前仍可清理的照片。 */
     public List<Photo> eligibleTrash(Set<Long> selected) {
         List<Photo> result = new ArrayList<>();
         for (Photo photo : queued()) {
@@ -494,6 +552,10 @@ public final class MediaLibrary {
         return result;
     }
 
+    /**
+     * 发起系统删除确认前重新检查这批照片的可访问性与业务引用，避免按旧勾选状态直接操作。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public int verifyTrash(long[] ids) {
         int confirmed = 0;
         for (long id : ids) {
@@ -513,6 +575,7 @@ public final class MediaLibrary {
         return confirmed;
     }
 
+    /** 把系统确认移除的项目同步回本机索引。相册授权可能在两次访问之间被收回，因此读取时仍要处理权限异常。 */
     private Boolean trashed(Uri uri) {
         Bundle options = new Bundle();
         options.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE);
@@ -523,6 +586,7 @@ public final class MediaLibrary {
         }
     }
 
+    /** 查询项目加入整理队列的时间。 */
     private Long queuedAt(long id) {
         try (Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT staged_at FROM cleanup_queue WHERE asset_id=?", new String[]{id(id)})) {
@@ -530,12 +594,14 @@ public final class MediaLibrary {
         }
     }
 
+    /** 读取媒体当前的访问状态。 */
     private void access(String id, String state) {
         ContentValues values = new ContentValues();
         values.put("source_access", state);
         db.getWritableDatabase().update("media_asset", values, "id=?", new String[]{id});
     }
 
+    /** 仅写入调用方这次指定的整理字段，其他状态沿用原记录。文本与修改时间使用同一次写入，避免二者显示不同步。 */
     private void setReview(long id, boolean favorite, Boolean reviewed) {
         ContentValues values = new ContentValues();
         values.put("favorite", favorite);
@@ -544,6 +610,7 @@ public final class MediaLibrary {
         db.getWritableDatabase().update("media_asset", values, "id=?", new String[]{id(id)});
     }
 
+    /** 按照片标识查出媒体记录，还原系统地址或已有本地副本，供封面与详情加载。 */
     public static ContentValues asset(String source, String kind, String name, String mime,
                                       long size, long time, String timeSource) {
         ContentValues values = new ContentValues();
@@ -559,5 +626,6 @@ public final class MediaLibrary {
         return values;
     }
 
+    /** 把一条记录的数值编号转换为 SQL 占位符需要的字符串参数。 */
     private static String id(long id) { return Long.toString(id); }
 }

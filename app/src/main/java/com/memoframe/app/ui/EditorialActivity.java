@@ -12,6 +12,7 @@ import com.memoframe.app.media.PhotoBitmaps;
 import java.util.*;
 import static com.memoframe.app.ui.PhotoViews.*;
 
+/** 选择版式和照片，编辑画报并刷新预览。 */
 public final class EditorialActivity extends ToolActivity {
     private List<Photo> library;
     private final ArrayList<Photo> selection=new ArrayList<>();
@@ -29,6 +30,7 @@ public final class EditorialActivity extends ToolActivity {
     private TextView export;
     private final ArrayList<TextView> tabs=new ArrayList<>();
     private static final String[] themes = {"山脊", "白昼", "夜航", "画报"};
+    /** 从 Intent 读出入口参数，初始化画报模板和纸面预览。关联操作可从 choose、build 的调用处定位。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);title("影像排版");status.setText("读取精选照片…");
         headline=getIntent().getStringExtra("title");subtitle=getIntent().getStringExtra("note");
@@ -56,12 +58,14 @@ public final class EditorialActivity extends ToolActivity {
             build();
         });
     }
+    /** 确定本次操作的候选。 */
     private void choose(){
         EventDialogs.photos(this,"挑选 1–12 张照片",library,1,12,photos->{
             if(photos.isEmpty())return;
             selection.clear();selection.addAll(photos);build();
         });
     }
+    /** 按输入内容构建编辑所需的数据。通过 Intent 的 selection 传递这次操作所需参数。 */
     private void build(){
         if(preview==null){
             var scroll=new ScrollView(this);var page=column(this);scroll.addView(page);content(scroll);
@@ -106,6 +110,7 @@ public final class EditorialActivity extends ToolActivity {
         }
         refresh();
     }
+    /** 打开当前内容的编辑界面。可从「刊名」、「手账短句」定位这段界面代码。 */
     private void edit(){
         var form=column(this);var name=new EditText(this);var note=new EditText(this);
         name.setText(headline);name.setHint("刊名");name.setSingleLine(true);
@@ -119,8 +124,11 @@ public final class EditorialActivity extends ToolActivity {
                 }).show();
     }
     private record Draft(List<Photo> photos, String title, String note, int style, int palette, int font, int focus) {
+        /** 确定当前版式的纸张底色。 */
         int paper(int base) { return palette == 0 ? base : papers[palette]; }
+        /** 选择与模板相配的正文颜色。 */
         int ink(int base) { return palette == 0 ? base : inks[palette]; }
+        /** 在标题区域内按字宽和行距绘制刊名，标题的绘制位置决定下面照片可用的起点。 */
         Typeface heading() {
             return switch (font) {
                 case 1 -> Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -131,10 +139,12 @@ public final class EditorialActivity extends ToolActivity {
         }
     }
 
+    /** 根据编辑器当前输入组织草稿。 */
     private Draft draft() {
         return new Draft(List.copyOf(selection), headline, subtitle, layout, palette, font, focus);
     }
 
+    /** 根据当前草稿更新排版预览。请求编号递增后，只有编号一致的编辑结果才能覆盖现有画面。 */
     private void refresh(){
         int token=++revision;Draft draft=draft();export.setEnabled(false);
         adjustments.get(0).setText("配色 · " + paletteNames[palette]);
@@ -152,6 +162,7 @@ public final class EditorialActivity extends ToolActivity {
             status.setText(selection.size()+" 张  ·  点缩略图换主图，点画面改文字");
         },error->{if(token==revision)status.setText(errorMessage(error));});
     }
+    /** 已有导出任务时跳过本次点击，否则冻结当前编辑选项并执行导出。不论执行成功或失败，结束时恢复可操作状态。 */
     private void save(){
         if(saving)return;
         saving=true;export.setEnabled(false);var snapshot=draft();status.setText("正在导出…");
@@ -163,10 +174,12 @@ public final class EditorialActivity extends ToolActivity {
         },uri->{saving=false;export.setEnabled(true);status.setText("已保存到相册 · Pictures/MemoFrame");},
         error->{saving=false;export.setEnabled(true);status.setText(errorMessage(error));});
     }
+    /** 针对画报当前图片区域选取和绘制照片，保留封面文字所需空间。 */
     private void photo(Canvas c, Photo p, int left, int top, int width, int height, boolean fit) throws Exception {
         photo(c, p, left, top, width, height, fit, 0);
     }
 
+    /** 针对画报当前图片区域选取和绘制照片，保留封面文字所需空间。 */
     private void photo(Canvas c, Photo p, int left, int top, int width, int height, boolean fit, int focus) throws Exception {
         var pic=PhotoBitmaps.decode(getContentResolver(),p.uri(getFilesDir()),Math.min(1800,c.getWidth()*width/1000+300));
         try{
@@ -181,6 +194,7 @@ public final class EditorialActivity extends ToolActivity {
             c.restoreToCount(saved);
         }finally{pic.recycle();}
     }
+    /** 用最新的编辑参数生成可显示的预览，操作完成前后同步页面可用状态。 */
     private Bitmap render(Draft draft,int width)throws Exception{
         boolean white=draft.style()==1,dark=draft.style()==2;
         var photos=draft.photos();int n=photos.size();
@@ -232,6 +246,7 @@ public final class EditorialActivity extends ToolActivity {
     }
 
     // A full page cover followed by asymmetric two-photo spreads on the same paper.
+    /** 针对当前画报草稿生成可输出的版面，按纸面区域组合选片与刊名。 */
     private Bitmap printEdition(Draft draft, int width) throws Exception {
         var photos = draft.photos();
         int count = photos.size();

@@ -1,3 +1,4 @@
+<!-- 控件背景：社群发布。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="#4056E6" />
 </shape>

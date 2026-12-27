@@ -18,6 +18,7 @@ import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
 import com.memoframe.app.media.Photo;
 
+/** 并排展示待比较的照片，处理用户选片与原图查看。 */
 public final class CompareActivity extends AppCompatActivity {
     private final InspectPhoto[] images = new InspectPhoto[2];
     private final View[] panes = new View[2];
@@ -26,10 +27,12 @@ public final class CompareActivity extends AppCompatActivity {
     private boolean linked = true;
     private int last;
 
+    /** 构造打开 CompareActivity 的 Intent，用 pair 传递入口参数。 */
     public static Intent open(Context context, long[] pair) {
         return new Intent(context, CompareActivity.class).putExtra("pair", pair);
     }
 
+    /** 从 activity_compare.xml 绑定页面控件。具体入口见 bind。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         long[] ids = getIntent().getLongArrayExtra("pair");
@@ -87,6 +90,7 @@ public final class CompareActivity extends AppCompatActivity {
         });
     }
 
+    /** 将比较的两张照片分别交给对应图片控件，按用户选择连接或独立控制缩放。 */
     private void bind(int at, Photo item) {
         InspectPhoto image = images[at];
         String label = at == 0 ? "A" : "B";
@@ -115,6 +119,7 @@ public final class CompareActivity extends AppCompatActivity {
         });
     }
 
+    /** 切换当前项目的喜欢状态。 */
     private void like(ImageButton heart, String label, boolean value) {
         heart.setSelected(value);
         heart.setImageResource(value ? R.drawable.ic_hearted : R.drawable.ic_heart);
@@ -122,6 +127,7 @@ public final class CompareActivity extends AppCompatActivity {
         heart.setContentDescription((value ? "取消珍藏 " : "珍藏 ") + label);
     }
 
+    /** 把 linked、z、x、y 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("linked", linked);

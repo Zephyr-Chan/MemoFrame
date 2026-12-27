@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 
+/** 展示待整理视频封面，按用户勾选批量处理。 */
 public final class VideoQueueActivity extends ToolActivity {
     private long[] requested = new long[0];
     private final Set<Long> selected = new HashSet<>();
@@ -34,6 +35,7 @@ public final class VideoQueueActivity extends ToolActivity {
                 }, count -> { selected.clear(); show("已确认回收 " + count + " 个视频"); });
             });
 
+    /** 绑定待清理视频和勾选栏。具体入口见 show。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null && state.getLongArray("requested") != null) requested = state.getLongArray("requested");
@@ -41,11 +43,13 @@ public final class VideoQueueActivity extends ToolActivity {
         show("");
     }
 
+    /** 把 requested 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLongArray("requested",requested);
         super.onSaveInstanceState(state);
     }
 
+    /** 展示当前选择的内容。可从「选择」、「申请回收所选视频」定位这段界面代码。 */
     private void show(String result) {
         run(() -> stores.videos.feed("queue"), items -> {
             status.setText((result.isEmpty()?"":result+"\n") + (items.isEmpty() ? "没有待清理的视频" :
@@ -93,6 +97,7 @@ public final class VideoQueueActivity extends ToolActivity {
         });
     }
 
+    /** 从待处理队列中撤回指定视频。 */
     private void unmark(List<Clip> items) {
         List<Long> ids = new ArrayList<>(selected);
         run(() -> {
@@ -101,6 +106,7 @@ public final class VideoQueueActivity extends ToolActivity {
         },ok -> { selected.clear(); show("已撤销所选标记"); });
     }
 
+    /** 将本次选中的视频地址交给系统确认，返回后再同步队列。这里提交的是本次选中的 URI，最终状态要等系统确认后再核对。 */
     private void requestTrash(List<Clip> items) {
         List<Clip> chosen = items.stream().filter(item -> selected.contains(item.id())).collect(java.util.stream.Collectors.toList());
         if (chosen.isEmpty()) return;
@@ -120,6 +126,7 @@ public final class VideoQueueActivity extends ToolActivity {
     }
 
 
+    /** 列出当前项目可使用的操作。这里提交的是本次选中的 URI，最终状态要等系统确认后再核对。 */
     private void options(Clip item) {
         new AlertDialog.Builder(this).setTitle(item.name()).setMessage("仅处理所选视频。系统确认前，原文件会保留。")
                 .setNegativeButton("返回",null).setNeutralButton("撤销标记",(d,i) -> run(() -> {

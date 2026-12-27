@@ -15,7 +15,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Reads embedded GPS tags after the user starts a location scan. */
+/** 从可访问的相片提取地点，分批记录扫描进度与识别结果。
+ * Reads embedded GPS tags after the user starts a location scan. */
 public final class PlaceIndexer {
     private record Anchor(Photo photo, double latitude, double longitude) {}
     public record Suggestion(Photo photo, Photo anchor, double latitude, double longitude, long deltaMs, float confidence) {}
@@ -23,6 +24,7 @@ public final class PlaceIndexer {
     private final MemoryDb db;
     private final MemoryStore memories;
 
+    /** 保存数据库入口，查询和写入时复用这个连接管理器。 */
     public PlaceIndexer(Context context, MemoryDb db, MemoryStore memories) {
         this.context = context.getApplicationContext();
         this.db = db;
@@ -31,11 +33,13 @@ public final class PlaceIndexer {
 
     public record Progress(int examined, int total, int found, int unreadable) {}
 
+    /** 用默认参数调用 scan 的完整重载，直接把执行结果传回上层。 */
     public int scan() {
         return scan(new android.os.CancellationSignal(), ignored -> {}, false).found();
     }
 
-    /** Persist checkpoints as each photo finishes, including files without GPS. */
+    /** 读取含拍摄位置的候选，按进度保存扫描结果，便于暂停后继续。只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     *  Persist checkpoints as each photo finishes, including files without GPS. */
     public synchronized Progress scan(android.os.CancellationSignal cancel,
                                       java.util.function.Consumer<Progress> progress, boolean retry) {
         List<Photo> photos = new ArrayList<>();
@@ -86,7 +90,8 @@ public final class PlaceIndexer {
         return new Progress(examined,photos.size(),found,unreadable);
     }
 
-    /** Creates review-only guesses from a nearby GPS-tagged photo. Nothing is applied automatically. */
+    /** 按时间和相邻定位照片生成待复核建议，由用户决定是否应用。只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     *  Creates review-only guesses from a nearby GPS-tagged photo. Nothing is applied automatically. */
     public int suggestNearby() {
         List<Anchor> anchors = new ArrayList<>();
         String anchorQuery = "SELECT a.*,p.latitude AS place_lat,p.longitude AS place_lon"
@@ -157,12 +162,14 @@ public final class PlaceIndexer {
         }
     }
 
+    /** 统计尚未确认的位置建议。 */
     public int pendingCount() {
         try (var c = db.getReadableDatabase().rawQuery("SELECT count(*) FROM photo_place_suggestion WHERE review_status='PENDING'", null)) {
             return c.moveToFirst() ? c.getInt(0) : 0;
         }
     }
 
+    /** 查询待确认的照片和推断地点，让用户看到建议来源再决定是否写入。 */
     public List<Suggestion> pending() {
         List<Suggestion> result = new ArrayList<>();
         String query = "SELECT a.*,s.latitude AS suggested_lat,s.longitude AS suggested_lon,s.anchor_asset_id,"
@@ -181,6 +188,10 @@ public final class PlaceIndexer {
         return result;
     }
 
+    /**
+     * 逐项展示推断的相片位置，用户确认后才应用该建议。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void review(long asset, boolean accept) {
         SQLiteDatabase sql = db.getWritableDatabase();
         sql.beginTransaction();
@@ -213,12 +224,14 @@ public final class PlaceIndexer {
         }
     }
 
+    /** 判断该来源是否应保留照片位置记录。 */
     private Photo storesPhoto(long id) {
         try (var c = db.getReadableDatabase().rawQuery("SELECT * FROM media_asset WHERE id=?", new String[]{Long.toString(id)})) {
             return c.moveToFirst() ? Photo.read(c) : null;
         }
     }
 
+    /** 将候选按时间二分定位到第一个达到目标的位置，供附近照片推断继续查找。 */
     private static int lowerBound(List<Anchor> anchors, long taken) {
         int low = 0, high = anchors.size();
         while (low < high) {
@@ -229,8 +242,10 @@ public final class PlaceIndexer {
         return low;
     }
 
+    /** 从媒体来源取得相册分组键。 */
     private static String albumKey(Photo photo) { return photo.bucket() == null ? "" : photo.bucket(); }
 
+    /** 取得原始照片的读取地址。请求原始媒体地址是为了读取未经系统脱敏的 EXIF，前提是设备已授权。 */
     private Uri original(Photo photo) {
         return "MEDIASTORE".equals(photo.kind())
                 ? MediaStore.setRequireOriginal(Uri.parse(photo.source())) : photo.uri(context.getFilesDir());

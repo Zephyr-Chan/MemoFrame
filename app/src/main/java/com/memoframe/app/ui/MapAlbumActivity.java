@@ -1,8 +1,9 @@
 package com.memoframe.app.ui;
 
+import com.memoframe.app.media.PhotoAccess;
+
 import static com.memoframe.app.ui.ScreenTasks.errorMessage;
 
-import android.Manifest;
 import android.content.Intent;
 import android.location.Address;
 import android.location.Geocoder;
@@ -17,7 +18,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.content.ContextCompat;
 import com.memoframe.app.R;
 import com.memoframe.app.media.Photo;
 import com.memoframe.app.media.PhotoPlaceStore.Album;
@@ -25,25 +25,31 @@ import com.memoframe.app.media.PhotoPlaceStore.Located;
 import java.util.List;
 import java.util.Locale;
 
-/** Map centered photo album with a confirmed, user-editable location for every photo. */
+/** 为照片查找或手动添加拍摄地点，并显示定位后的内容。
+ * Map centered photo album with a confirmed, user-editable location for every photo. */
 public final class MapAlbumActivity extends ToolActivity {
     private static final int MEDIA_LOCATION = 81, MEDIA_ACCESS = 82;
     private Album album;
     private android.os.CancellationSignal gpsScan;
     private String outcome="";
 
+    /** 绑定拍摄位置及相册地图。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         title("地图相册");
     }
 
+    /** 每次返回前台都调用 refresh，保证显示的是本次返回时的内容。 */
     @Override protected void onResume() { super.onResume(); refresh(); }
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy(){if(gpsScan!=null)gpsScan.cancel();super.onDestroy();}
 
+    /** 重新同步当前内容。 */
     private void refresh() {
         run(() -> {com.memoframe.app.media.OfflineCountries.load(this);return stores.photoPlaces.album();}, this::drawAlbum);
     }
 
+    /** 根据照片的拍摄地点绘制记录，为每个地点提供打开其照片的入口。 */
     private void drawAlbum(Album value) {
         album = value;
         ScrollView scroll = new ScrollView(this);
@@ -93,27 +99,20 @@ public final class MapAlbumActivity extends ToolActivity {
         }));
     }
 
+    /** 将点击的地图标记关联到对应地点或照片组。 */
     private void openMarker(List<Located> group) {
         long[] ids = group.stream().limit(100).mapToLong(item -> item.photo().id()).toArray();
         openPhotos(ids);
     }
 
+    /** 打开当前位置关联的照片列表。 */
     private void openPhotos(long[] ids) {
         if (ids.length > 0) startActivity(new Intent(this, GalleryActivity.class).putExtra("ids", ids).putExtra("photo", ids[0]));
     }
 
+    /** 先调用媒体权限入口，只有当前可读取相册及原始位置时才启动这轮地图扫描。 */
     private void scanGps() {
-        if (com.memoframe.app.media.PhotoAccess.scope(this) == com.memoframe.app.media.PhotoAccess.Scope.NONE) {
-            status.setText("需要先授权访问照片，才能读取拍摄地点。");
-            requestPermissions(com.memoframe.app.media.PhotoAccess.permissions(), MEDIA_ACCESS);
-            return;
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_MEDIA_LOCATION)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            status.setText("正在请求原始照片位置权限…");
-            requestPermissions(new String[]{Manifest.permission.ACCESS_MEDIA_LOCATION}, MEDIA_LOCATION);
-            return;
-        }
+        if (!PhotoAccess.ensureLocationAccess(this, MEDIA_ACCESS, MEDIA_LOCATION, status::setText)) return;
         if(gpsScan!=null)return;
         gpsScan=new android.os.CancellationSignal();var signal=gpsScan;
         status.setText("正在同步相册…");clearActions();action("暂停扫描",signal::cancel);
@@ -127,21 +126,22 @@ public final class MapAlbumActivity extends ToolActivity {
         }, error -> {gpsScan=null;outcome=signal.isCanceled()?"已暂停，下次继续":errorMessage(error);refresh();});
     }
 
+    /** 先复查照片可见范围，再判断能否读取原始位置。授权通过后继续扫描，拒绝时说明手动标注入口。 */
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
         if (requestCode == MEDIA_ACCESS) {
-            if (com.memoframe.app.media.PhotoAccess.scope(this) == com.memoframe.app.media.PhotoAccess.Scope.NONE) {
+            if (PhotoAccess.scope(this) == PhotoAccess.Scope.NONE) {
                 status.setText("未授权访问照片，无法读取拍摄地点。你仍可手动搜索地点或输入经纬度。");
             } else {
                 scanGps();
             }
         } else if (requestCode == MEDIA_LOCATION) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_MEDIA_LOCATION)
-                    == android.content.pm.PackageManager.PERMISSION_GRANTED) scanGps();
+            if (PhotoAccess.canReadLocation(this)) scanGps();
             else status.setText("未授权读取照片 GPS。你仍可手动搜索地点或输入经纬度。");
         }
     }
 
+    /** 将输入的地点信息与当前照片关联，下一次打开地图时读取这次校正的结果。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void setLocation(Photo photo) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -178,6 +178,7 @@ public final class MapAlbumActivity extends ToolActivity {
         dialog.show();
     }
 
+    /** 根据关键词查找可见内容。后台结果到达时如果页面已经关闭，就跳过本次界面更新。 */
     private void search(String query, EditText name, EditText latitude, EditText longitude) {
         String clean = query == null ? "" : query.trim();
         if (clean.isEmpty()) { name.setError("先输入地点名称或纬度, 经度"); return; }
@@ -221,6 +222,7 @@ public final class MapAlbumActivity extends ToolActivity {
         });
     }
 
+    /** 解析用户输入的坐标，纬度与经度按各自的范围检查后再提交。 */
     private EditText coordinateInput(String hint) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -229,6 +231,7 @@ public final class MapAlbumActivity extends ToolActivity {
         return input;
     }
 
+    /** 将地点关联的照片组织成一行预览，点击照片时保留当前所在的地点分组。 */
     private void addPhotoRow(LinearLayout column, Photo photo, String subtitle, Runnable click) {
         View row = LayoutInflater.from(this).inflate(R.layout.row_link, column, false);
         android.widget.ImageView image = row.findViewById(R.id.row_cover);
@@ -240,6 +243,7 @@ public final class MapAlbumActivity extends ToolActivity {
         column.addView(row);
     }
 
+    /** 在页面中建立带标题的内容分区。 */
     private void section(LinearLayout column, String title, int count) {
         TextView heading = label(title + "  ·  " + count, 17);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -247,6 +251,7 @@ public final class MapAlbumActivity extends ToolActivity {
         column.addView(heading, params);
     }
 
+    /** 显示与当前操作相关的辅助说明。 */
     private TextView note(String value) {
         TextView text = label(value, 13);
         text.setPadding(dp(12), dp(14), dp(12), dp(14));
@@ -256,6 +261,7 @@ public final class MapAlbumActivity extends ToolActivity {
         return text;
     }
 
+    /** 创建文字控件并设置字号、文字颜色，返回给上层排版。 */
     private TextView label(String value, int size) {
         TextView text = new TextView(this);
         text.setText(value); text.setTextSize(size); text.setTextColor(getColor(R.color.ink));

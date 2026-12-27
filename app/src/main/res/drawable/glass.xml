@@ -1,3 +1,4 @@
+<!-- 控件背景：半透明面板。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="#20FFFFFF" />
     <corners android:radius="44dp" />

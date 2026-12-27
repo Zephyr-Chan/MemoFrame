@@ -9,6 +9,7 @@ import com.memoframe.app.media.Photo;
 import java.util.*;
 import static com.memoframe.app.ui.PhotoViews.*;
 
+/** 按年份汇集照片与记录，生成可翻阅的年度手账。 */
 public class YearJournalActivity extends ToolActivity {
     private final ArrayList<Photo> sequence=new ArrayList<>();
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -23,6 +24,7 @@ public class YearJournalActivity extends ToolActivity {
         if(!playing||!visible||sequence.isEmpty())return;
         if(index==sequence.size()-1)play(false);else display(index+1);
     };
+    /** 从 Intent 读出入口参数，初始化所选年份的手账。关联操作可从 layout、selectYear 的调用处定位。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         yearly=!getIntent().hasExtra("selection");
@@ -55,6 +57,7 @@ public class YearJournalActivity extends ToolActivity {
             selectYear(choices.get(0));
         });
     }
+    /** 列出有照片的年份，切换后按选中年份重新获取手账素材。 */
     private void selectYear(int value){
         year=value;sequence.clear();
         var months=new TreeMap<Integer,List<Photo>>();
@@ -67,6 +70,7 @@ public class YearJournalActivity extends ToolActivity {
         }
         layout();
     }
+    /** 按可用的年度照片和所选封面组织手账页，绑定文字编辑和自动翻页操作。 */
     private void layout(){
         play(false);if(turn!=null)turn.cancel();index=0;
         var scroll=new ScrollView(this);var page=column(this);scroll.addView(page);
@@ -95,6 +99,7 @@ public class YearJournalActivity extends ToolActivity {
         var disc=new View(this){
             final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
             final SweepGradient shimmer=new SweepGradient(0,0,new int[]{0xff25272c,0xff737783,0xff18212b,0xff535865,0xff23232b},null);
+            /** 将当前年份和选中的照片绘制成手账页面，以这页的播放或编辑状态确定画面。 */
             @Override protected void onDraw(Canvas c){
                 float r=getWidth()/2f;c.translate(r,r);
                 pen.setColor(0xff090e13);c.drawCircle(0,0,r,pen);
@@ -139,6 +144,7 @@ public class YearJournalActivity extends ToolActivity {
         }
         content(scroll);display(0);play(true);
     }
+    /** 把所选照片与当前编辑状态展示到页面。提交延迟操作前先撤掉之前排队的那次，连续输入只执行最后的请求。 */
     private void display(int at){
         index=at;var p=sequence.get(at);
         PhotoGrid.show(art,p);
@@ -158,7 +164,9 @@ public class YearJournalActivity extends ToolActivity {
         status.setText(yearly?year+" 年 · "+sequence.size()+" 个月有照片 · 右上角换年份":sequence.size()+" 张精选");
         handler.removeCallbacks(advance);if(playing&&visible)handler.postDelayed(advance,4300);
     }
+    /** 编辑当前年度手账的附注。 */
     private String memo(Photo photo){return stores.preferences.getString("journal.note."+photo.id(),"");}
+    /** 暂停自动播放，读取当前照片的编号和文字，显示这一张的手账编辑框。 */
     private void write(){
         play(false);Photo photo=sequence.get(index);
         EditText input=new EditText(this);input.setText(memo(photo));input.setHint("今天，最想记住的是…");
@@ -168,6 +176,7 @@ public class YearJournalActivity extends ToolActivity {
                     stores.preferences.edit().putString("journal.note."+photo.id(),input.getText().toString().trim()).apply();display(index);
                 }).show();
     }
+    /** 用本次选中的照片替换正在编辑的手账位置，刷新后确认封面与顺序。 */
     private void replace(){
         play(false);int month=sequence.get(index).date().getMonthValue();
         var choices=library.stream().filter(p->yearly?p.date().getYear()==year&&p.date().getMonthValue()==month:!sequence.contains(p)).collect(java.util.stream.Collectors.toList());
@@ -179,6 +188,7 @@ public class YearJournalActivity extends ToolActivity {
             display(index);
         });
     }
+    /** 开始播放当前选中的内容。提交延迟操作前先撤掉之前排队的那次，连续输入只执行最后的请求。 */
     private void play(boolean value){
         playing=value;handler.removeCallbacks(advance);
         if(landscape!=null&&(!playing||!visible))landscape.animate().cancel();
@@ -189,7 +199,10 @@ public class YearJournalActivity extends ToolActivity {
             handler.postDelayed(advance,4300);
         }else if(turn.isStarted())turn.pause();
     }
+    /** 每次返回前台都调用 play，保证显示的是本次返回时的内容。 */
     @Override protected void onResume(){super.onResume();visible=true;if(playing)play(true);}
+    /** 离开可交互状态时暂停当前页面的持续工作。 */
     @Override protected void onPause(){visible=false;play(playing);super.onPause();}
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy(){handler.removeCallbacks(advance);if(turn!=null)turn.cancel();super.onDestroy();}
 }

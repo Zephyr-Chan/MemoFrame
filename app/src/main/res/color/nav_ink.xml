@@ -1,3 +1,4 @@
+<!-- 资源用途：底栏选项的状态颜色。 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true" android:color="@color/accent" />
     <item android:color="@color/muted" />

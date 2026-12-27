@@ -20,15 +20,18 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
-/** Renders a locally composed postcard or travel poster without a remote image service. */
+/** 用行程内容和沿途照片绘制旅行作品。
+ * Renders a locally composed postcard or travel poster without a remote image service. */
 public final class TravelArtwork {
     public record Result(Uri uri, String mime) {}
     private static final int PAPER = 0xfff1ecdf, INK = 0xff273932, ACCENT = 0xffb77548;
     private final Context context;
     private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
+    /** 从传入的页面取得应用上下文，供 TravelArtwork 后续访问系统资源。 */
     public TravelArtwork(Context context) { this.context = context.getApplicationContext(); }
 
+    /** 依据本次选择的旅行版式生成成品，并将结果交给系统相册输出入口。绘制结束后在 finally 中释放本次生成的中间位图。 */
     public Result save(TripStore.Card trip, List<Photo> photos, boolean poster) throws IOException {
         if (photos.isEmpty()) throw new IllegalArgumentException("请先挑选旅行照片");
         int width = poster ? 1400 : 1600, height = poster ? 1900 : 1100;
@@ -50,6 +53,7 @@ public final class TravelArtwork {
         }
     }
 
+    /** 由站点信息生成明信片文案，在主图旁绘制日期、地点和手写区。 */
     private void postcard(Canvas canvas, TripStore.Card trip, List<Photo> photos, int width, int height) throws IOException {
         photo(canvas, photos.get(0), new RectF(56, 56, 1056, 1044));
         text(canvas, "A TRIP TO REMEMBER", 1110, 115, 430, 24, ACCENT, 1, Typeface.DEFAULT_BOLD);
@@ -63,6 +67,7 @@ public final class TravelArtwork {
         text(canvas, "MEMOFRAME   ·   TRAVEL NOTES", 1110, 1000, 430, 19, 0xff738075, 1, Typeface.DEFAULT);
     }
 
+    /** 分配路线、主照片和标题的位置，把行程重点排成竖版成品。 */
     private void poster(Canvas canvas, TripStore.Card trip, List<Photo> photos, int width, int height) throws IOException {
         photo(canvas, photos.get(0), new RectF(0, 0, width, 1270));
         Paint fade = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -83,6 +88,7 @@ public final class TravelArtwork {
         text(canvas, "MEMOFRAME     ·     " + trip.title(), 74, 1860, width - 148, 20, 0xff778079, 1, Typeface.DEFAULT);
     }
 
+    /** 按成品版面的尺寸取图，比较目标框和原片比例，计算应落在图框中的范围。 */
     private void photo(Canvas canvas, Photo photo, RectF box) throws IOException {
         Bitmap image = PhotoBitmaps.decode(context.getContentResolver(), photo.uri(context.getFilesDir()), 1600);
         canvas.save();
@@ -97,6 +103,7 @@ public final class TravelArtwork {
         }
     }
 
+    /** 以刚生成的图片 URI 为附件，设置文件类型和临时读权限，让系统展示可以接收图片的应用。 */
     public static Intent shareIntent(Context context, Result result) {
         Intent share = new Intent(Intent.ACTION_SEND).setType(result.mime())
                 .putExtra(Intent.EXTRA_STREAM, result.uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -104,6 +111,7 @@ public final class TravelArtwork {
         return Intent.createChooser(share, "分享旅行作品");
     }
 
+    /** 把行程的时间值转换成画面中使用的日期标签，标题区和页面说明沿用相同格式。 */
     private static String date(long time) {
         return java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault())
                 .toLocalDate().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE);

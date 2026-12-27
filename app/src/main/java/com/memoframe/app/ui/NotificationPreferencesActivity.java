@@ -8,15 +8,20 @@ import com.memoframe.app.revisit.LocalInbox;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
-/** Local category switches and quiet hours; online collaboration events remain unavailable until a backend exists. */
+/** 根据提醒开关保存本机偏好，协调通知授权和任务调度。
+ * Local category switches and quiet hours; online collaboration events remain unavailable until a backend exists. */
 public final class NotificationPreferencesActivity extends ToolActivity {
+    /** 构造打开 NotificationPreferencesActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static Intent open(android.content.Context context) {
         return new Intent(context, NotificationPreferencesActivity.class);
     }
 
+    /** 绑定通知偏好及静默时间。 */
     @Override protected void onCreate(Bundle state) { super.onCreate(state); }
+    /** 每次返回前台都调用 render，保证显示的是本次返回时的内容。 */
     @Override protected void onResume() { super.onResume(); render(); }
 
+    /** 用最新的编辑参数生成可显示的预览，操作完成前后同步页面可用状态。 */
     private void render() {
         title("通知偏好");
         clearActions();
@@ -44,13 +49,16 @@ public final class NotificationPreferencesActivity extends ToolActivity {
         action("打开通知收件箱", () -> startActivity(InboxActivity.open(this)));
     }
 
+    /** 读取当前选项的显示状态。 */
     private String state(boolean enabled) { return enabled ? "已开启" : "已关闭"; }
 
+    /** 切换当前项目的选中状态，随后同步依赖该状态的按钮。 */
     private void toggle(String category) {
         stores.inbox.setEnabled(category, !stores.inbox.enabled(category));
         render();
     }
 
+    /** 以已有免打扰时段作为初值，分别让用户确认开始时间和结束时间。 */
     private void quietHours() {
         int start = stores.inbox.quietStart();
         int end = stores.inbox.quietEnd();
@@ -73,6 +81,7 @@ public final class NotificationPreferencesActivity extends ToolActivity {
         first.show();
     }
 
+    /** 把时间值转换成界面显示格式。 */
     private String time(int minute) {
         return LocalTime.of(minute / 60, minute % 60).format(DateTimeFormatter.ofPattern("HH:mm"));
     }

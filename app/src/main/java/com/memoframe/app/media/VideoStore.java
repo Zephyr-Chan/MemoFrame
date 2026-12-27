@@ -17,29 +17,40 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 查询视频列表及整理状态，支持按条件抽取回顾内容。 */
 public final class VideoStore {
     public record Clip(long id, Uri uri, String source, String name, long duration, long size,
                        long captured, boolean favorite) {
+        /** 按设备版本选择系统媒体来源。 */
         public boolean system() { return "SYSTEM".equals(source); }
+        /** 使用演示数据构造当前入口，便于游客在没有真实相册时浏览。 */
         public boolean demo() { return "DEMO".equals(source); }
     }
     private final Context app;
     private final MemoryDb db;
+    /** 保存数据库入口，查询和写入时复用这个连接管理器。 */
     public VideoStore(Context app, MemoryDb db) { this.app = app; this.db = db; }
 
+    /** 按 Android 版本区分视频读取权限和旧版外部存储读取权限。 */
     public static String[] permissions() {
         if (Build.VERSION.SDK_INT >= 34) return new String[]{Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED};
         return new String[]{Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO :
                 Manifest.permission.READ_EXTERNAL_STORAGE};
     }
+    /** 用默认参数调用 allowed 的完整重载，直接把执行结果传回上层。 */
     public boolean allowed() { return allowed(app); }
 
+    /** 判断本次访问是否在授权范围内。 */
     static boolean allowed(Context app) {
         for (String p : permissions()) if (app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) return true;
         return false;
     }
 
+    /**
+     * 查询系统视频条目，按排除规则过滤后更新视频索引，供视频回顾单独读取。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void scan(CancellationSignal signal) {
         var sql = db.getWritableDatabase();
         var excluded=new AlbumRules(app,db).excluded();
@@ -68,6 +79,10 @@ public final class VideoStore {
         } finally { sql.endTransaction(); }
     }
 
+    /**
+     * 从系统或本机地址读取视频名称、时长和拍摄时间，再登记到视频索引。
+     * 相册授权可能在两次访问之间被收回，因此读取时仍要处理权限异常。
+     */
     public int pick(List<Uri> uris) {
         int count = 0;
         var resolver = app.getContentResolver();
@@ -87,6 +102,7 @@ public final class VideoStore {
         return count;
     }
 
+    /** 复查通过选择器取得的内容是否可读。涉及的数据表为 video_asset，以占位参数限制查询范围。 */
     public void checkPicked() {
         List<String> lost = new ArrayList<>();
         try (var c = db.getReadableDatabase().rawQuery(
@@ -102,6 +118,7 @@ public final class VideoStore {
                 "UPDATE video_asset SET available=0 WHERE uri=?",new Object[]{uri});
     }
 
+    /** 逐项准备内置短片，把可播放的地址、名称和日期一起写入演示视频库。 */
     public void demos() throws IOException {
         for (int resource : new int[]{R.raw.sail,R.raw.lake}) {
             try (var descriptor = app.getResources().openRawResourceFd(resource)) {
@@ -113,9 +130,11 @@ public final class VideoStore {
         }
     }
 
+    /** 为本次没有提供的可选字段填入默认值，再交给完整重载写入。 */
     private void save(Uri uri, String source, String name, long duration, long size, long captured) {
         save(uri,source,name,duration,size,captured,null);
     }
+    /** 按视频来源和读取地址保存元数据，重复导入时复用已有记录。对照数据库中的 video_asset 表可以看到对应字段。 */
     private void save(Uri uri, String source, String name, long duration, long size, long captured,String albumKey) {
         var sql = db.getWritableDatabase();
         ContentValues values = new ContentValues();
@@ -132,6 +151,7 @@ public final class VideoStore {
             sql.insertOrThrow("video_asset",null,values);
     }
 
+    /** 结合已选时间范围和视频状态读取本轮候选，保持视频与照片索引分离。 */
     public List<Clip> feed(String scope, com.memoframe.app.revisit.ReviewRange range) {
         List<Clip> clips = feed(scope);
         if (range.start() != null) {
@@ -141,6 +161,10 @@ public final class VideoStore {
         return clips;
     }
 
+    /**
+     * 结合已选时间范围和视频状态读取本轮候选，保持视频与照片索引分离。
+     * 涉及的数据表为 album_exclusion、video_asset。
+     */
     public List<Clip> feed(String scope) {
         String where = switch (scope) {
             case "queue" -> "pending_at>0";
@@ -163,16 +187,19 @@ public final class VideoStore {
         return result;
     }
 
+    /** 用这次视频的标识与浏览时间维护视频回顾状态，照片的已读记录保持独立。 */
     public void seen(long id) {
         ContentValues values=new ContentValues();values.put("viewed_at",System.currentTimeMillis());
         var sql=db.getWritableDatabase();
         if(sql.update("video_asset",values,"id=?",new String[]{Long.toString(id)})>0)
             com.memoframe.app.revisit.ActivityHistory.record(sql,"VIDEO",id);
     }
+    /** 修改当前项目的收藏标记。 */
     public void favorite(long id, boolean favorite) {
         db.getWritableDatabase().execSQL("UPDATE video_asset SET favorite=? WHERE id=? AND pending_at=0",
                 new Object[]{favorite?1:0,id});
     }
+    /** 按指定视频 ID 更新待整理标记，后续从视频队列查询这批内容。 */
     public void mark(long id, boolean pending) {
         ContentValues value = new ContentValues();
         value.put("pending_at", pending ? System.currentTimeMillis() : 0);
@@ -181,6 +208,7 @@ public final class VideoStore {
             throw new IllegalArgumentException("珍藏、私有或不可访问的视频不能回收");
     }
 
+    /** 将确认后的整理结果写回视频记录，供后续刷新和统计使用。涉及的数据表为 video_asset，以占位参数限制查询范围。 */
     public boolean confirm(long id) {
         for (Clip item : feed("queue")) {
             if (id != item.id || !item.system()) continue;

@@ -19,11 +19,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** A reusable month rail and photo cards for memory and trip feeds. */
+/** 按日期和事件绑定预览照片，回收时清除旧图。
+ * A reusable month rail and photo cards for memory and trip feeds. */
 final class PhotoTimeline<T> extends RecyclerView {
     record Entry<T>(YearMonth month, String title, String meta, String place, List<Photo> photos, T value) {}
     private final Feed adapter;
 
+    /** 调用父类初始化视图，再设置本控件显示或接收手势所需的初始状态。 */
     PhotoTimeline(Context context, Consumer<T> open) {
         super(context);
         setLayoutManager(new LinearLayoutManager(context));
@@ -34,6 +36,7 @@ final class PhotoTimeline<T> extends RecyclerView {
         setAdapter(adapter);
     }
 
+    /** 用新一批结果替换界面原有记录。 */
     void replace(List<Entry<T>> cards) {
         adapter.cards = cards;
         adapter.notifyDataSetChanged();
@@ -42,8 +45,10 @@ final class PhotoTimeline<T> extends RecyclerView {
     private final class Feed extends Adapter<Holder> {
         private List<Entry<T>> cards = List.of();
         private final Consumer<T> open;
+        /** 初始化 Feed，将open保存在实例中。 */
         Feed(Consumer<T> open) { this.open = open; }
 
+        /** 为按日期和事件绑定预览照片创建列表行，由 ViewHolder 保存控件引用，滚动复用时只需换数据。 */
         @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
             LinearLayout row = new LinearLayout(getContext());
             row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
@@ -79,6 +84,7 @@ final class PhotoTimeline<T> extends RecyclerView {
             return new Holder(row, rail, panel, title, meta, mosaic, place);
         }
 
+        /** 取当前位置的照片重新填充复用的卡片，为本次内容绑定点击回调。 */
         @Override public void onBindViewHolder(Holder holder, int position) {
             clearPhotos(holder);
             Entry<T> card = cards.get(position);
@@ -110,10 +116,13 @@ final class PhotoTimeline<T> extends RecyclerView {
             holder.panel.setOnClickListener(v -> open.accept(card.value()));
         }
 
+        /** 以 cards 的当前长度作为列表行数，供 RecyclerView 分配可见卡片。 */
         @Override public int getItemCount() { return cards.size(); }
+        /** 回收整组时间线预览时，把该组的每张照片都交给清理入口。 */
         @Override public void onViewRecycled(Holder holder) { clearPhotos(holder); }
     }
 
+    /** 从当前照片集合读取列表展示所需的封面，减少逐项取图。 */
     static List<Photo> previews(Photo cover, List<Photo> others) {
         List<Photo> photos = new ArrayList<>();
         if (cover != null && cover.available()) photos.add(cover);
@@ -124,6 +133,7 @@ final class PhotoTimeline<T> extends RecyclerView {
         return List.copyOf(photos);
     }
 
+    /** 给时间线预览绑定本次照片和点击目标，按容器留出的空间生成缩略图。 */
     private ImageView image(Holder holder, Photo photo) {
         ImageView image = new ImageView(getContext());
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -135,12 +145,14 @@ final class PhotoTimeline<T> extends RecyclerView {
         return image;
     }
 
+    /** 回收旧预览图的加载任务。 */
     private void clearPhotos(Holder holder) {
         for (ImageView image : holder.images) PhotoGrid.clear(image);
         holder.images.clear();
         holder.mosaic.removeAllViews();
     }
 
+    /** 创建文字控件并设置字号、文字颜色、字重，返回给上层排版。 */
     private TextView label(int size, int color, boolean medium) {
         TextView label = new TextView(getContext());
         label.setTextSize(size);
@@ -149,6 +161,7 @@ final class PhotoTimeline<T> extends RecyclerView {
         return label;
     }
 
+    /** 根据当前屏幕密度，把布局所用的 dp 换算成像素。 */
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private final class Holder extends ViewHolder {
@@ -156,6 +169,7 @@ final class PhotoTimeline<T> extends RecyclerView {
         final LinearLayout panel, mosaic;
         final TextView title, meta, place;
         final List<ImageView> images = new ArrayList<>();
+        /** 保存列表行的控件和操作入口，数据变化时复用这行的视图。 */
         Holder(View row, Rail rail, LinearLayout panel, TextView title, TextView meta, LinearLayout mosaic, TextView place) {
             super(row);
             this.rail = rail;
@@ -171,8 +185,11 @@ final class PhotoTimeline<T> extends RecyclerView {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private YearMonth month;
         private boolean first;
+        /** 将上下文和布局参数传给父控件，沿用 Android 默认的创建流程。 */
         Rail(Context context) { super(context); }
+        /** 将当前数据绑定到目标对象，调用 invalidate 让系统安排重绘。 */
         void bind(YearMonth value, boolean start) { month = value; first = start; invalidate(); }
+        /** 在画布上按先后次序绘制线段、圆点、圆角区、标签。 */
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float x = getWidth() / 2f;

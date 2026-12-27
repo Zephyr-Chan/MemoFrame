@@ -11,6 +11,7 @@ import org.json.*;
 import java.util.*;
 import static com.memoframe.app.ui.PhotoViews.*;
 
+/** 展示相册和成员身份，按当前权限提供邀请、上传与管理操作。 */
 public final class SharedAlbumActivity extends ToolActivity {
     private CommunityClient client;
     private int generation;
@@ -18,17 +19,21 @@ public final class SharedAlbumActivity extends ToolActivity {
     private long album;
     private String name;
 
+    /** 初始化共同相册的页面容器与返回行为，按当前入口显示相册列表或指定相册。 */
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         client=new CommunityClient(this);
         if(!client.signedIn()){finish();return;}
         findViewById(com.memoframe.app.R.id.back).setOnClickListener(v->back());
         getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){
+            /** 先处理当前页面的选择或子层级，再决定是否交给系统返回。 */
             @Override public void handleOnBackPressed(){back();}
         });
         home();
     }
+    /** 回到上一级内容，位于最外层时退出当前页面。 */
     private void back(){if(album==0)finish();else home();}
+    /** 初始化当前页的内容区域。 */
     private LinearLayout page(String heading){
         generation++;
         title(heading);
@@ -38,6 +43,7 @@ public final class SharedAlbumActivity extends ToolActivity {
         scroll.addView(list);content(scroll);
         return list;
     }
+    /** 添加一个可点击选项并连接对应操作。 */
     private void option(LinearLayout list,String value,Runnable click){
         TextView item=text(this,value,15,0xff26385f);
         item.setBackground(roundedBackground(this,0xffeef1fc,16));
@@ -47,6 +53,7 @@ public final class SharedAlbumActivity extends ToolActivity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.bottomMargin=dp(10);list.addView(item,lp);
     }
+    /** 列出本账号可查看或参与的共同相册。 */
     private void home(){
         long target = getIntent().getLongExtra("album_id", 0);
         getIntent().removeExtra("album_id");
@@ -80,7 +87,9 @@ public final class SharedAlbumActivity extends ToolActivity {
             if(items.length()==0)list.addView(text(this,"创建一本相册，邀请好友一起放入照片。",15,0xff697386));
         });
     }
+    /** 根据成员身份取得相册可用权限。 */
     private String role(String role){return switch(role){case "OWNER"->"创建者";case "EDITOR"->"可添加";default->"只读";};}
+    /** 读取共同相册的成员角色和已上传内容，按权限展示编辑操作。 */
     private void showAlbum(){
         var list=page(name);
         int token=generation;
@@ -101,6 +110,7 @@ public final class SharedAlbumActivity extends ToolActivity {
             renderPage(list,photos,0,token,owner,access,path);
         },e->{if(token==generation){home();status.setText(errorMessage(e));}});
     }
+    /** 将当前相册页内容与操作绑定到界面。 */
     private void renderPage(LinearLayout list,JSONArray photos,int first,int token,boolean owner,String access,String path){
             int end=Math.min(first+12,photos.length());
             for(int i=first;i<end;i++){
@@ -114,6 +124,7 @@ public final class SharedAlbumActivity extends ToolActivity {
                 if(remove)author.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("移除这张共享照片？")
                         .setNegativeButton("取消",null).setPositiveButton("移除",(d,w)->change("DELETE",path+"/photos/"+photo,JSONObject::new,this::showAlbum)).show());
                 image.addOnLayoutChangeListener(new android.view.View.OnLayoutChangeListener(){
+                    /** 视图尺寸变化后重新检查可见区域，决定是否补充下一页内容。 */
                     @Override public void onLayoutChange(android.view.View view,int l,int t,int r,int b,int ol,int ot,int or,int ob){
                         view.removeOnLayoutChangeListener(this);
                         run(()->client.albumPhoto(selected,photo),bytes->{
@@ -129,6 +140,7 @@ public final class SharedAlbumActivity extends ToolActivity {
                 });
             }
     }
+    /** 按当前成员权限列出相册管理操作，所选变更交给服务端确认。 */
     private void manage(JSONArray members,String path){
         int token=generation;
         run(()->client.request("GET","/friends",null).getJSONArray("items"),friends->{
@@ -151,6 +163,7 @@ public final class SharedAlbumActivity extends ToolActivity {
                     change("POST",path+"/members",()->new JSONObject().put("id",ids.get(i)).put("role",new String[]{"VIEWER","EDITOR","REMOVE"}[k]),this::showAlbum)));
         });
     }
+    /** 将用户选中的照片提交到当前共同相册，成功后重读相册内容。 */
     private void upload(String path,int token){
         run(()->stores.memories.selectable(),choices->{
             if(token!=generation)return;
@@ -163,9 +176,11 @@ public final class SharedAlbumActivity extends ToolActivity {
             });
         });
     }
+    /** 向相册接口提交当前操作，请求完成后更新相册或成员列表。 */
     private void send(String path,String key,String value,Runnable done){
         change("POST",path,()->key.isEmpty()?new JSONObject():new JSONObject().put(key,value),done);
     }
+    /** 应用本次变更并刷新对应内容。 */
     private void change(String method,String path,java.util.concurrent.Callable<JSONObject> payload,Runnable done){
         if(busy)return;
         int token=generation;busy=true;

@@ -1,3 +1,4 @@
+<!-- 资源：选择照片时的操作提示。 -->
 <resources>
     <string name="photo_check">✓</string>
     <string name="photo_selection_count">已选 %1$d / %2$d 张</string>

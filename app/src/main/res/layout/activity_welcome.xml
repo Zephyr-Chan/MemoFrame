@@ -1,3 +1,4 @@
+<!-- 布局：启动页叠放封面和游客、登录入口。 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/welcome_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:fillViewport="true" android:background="#FFFFFF">
@@ -6,11 +7,11 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="MemoFrame" android:fontFamily="sans-serif-medium" android:textSize="23sp" android:textColor="#20232B" />
         <FrameLayout android:layout_width="match_parent" android:layout_height="278dp" android:layout_marginTop="26dp">
-            <ImageView android:id="@+id/welcome_left" android:layout_width="130dp" android:layout_height="188dp"
+            <ImageView android:importantForAccessibility="no" android:id="@+id/welcome_left" android:layout_width="130dp" android:layout_height="188dp"
                 android:layout_gravity="center_vertical|start" android:layout_marginStart="15dp" android:rotation="-10" android:scaleType="centerCrop" />
-            <ImageView android:id="@+id/welcome_right" android:layout_width="130dp" android:layout_height="188dp"
+            <ImageView android:importantForAccessibility="no" android:id="@+id/welcome_right" android:layout_width="130dp" android:layout_height="188dp"
                 android:layout_gravity="center_vertical|end" android:layout_marginEnd="15dp" android:rotation="10" android:scaleType="centerCrop" />
-            <ImageView android:id="@+id/welcome_center" android:layout_width="178dp" android:layout_height="234dp"
+            <ImageView android:importantForAccessibility="no" android:id="@+id/welcome_center" android:layout_width="178dp" android:layout_height="234dp"
                 android:layout_gravity="center" android:elevation="5dp" android:scaleType="centerCrop" />
         </FrameLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"

@@ -16,11 +16,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+/** 收集记忆事件的名称、故事等输入，再交给页面保存。 */
 public final class EventDialogs {
+    /** 本类只提供静态入口，隐藏构造方法以免调用方创建多余实例。 */
     private EventDialogs() {}
 
     public record Details(String title, String description, String tags) {}
 
+    /**
+     * 收集所选照片的拍摄时间、来源和文件属性，在详情面板按可用字段逐项列出。
+     * 显示后重新绑定确认按钮，校验失败时可留在对话框内修改。
+     */
     public static void details(Context context, String header, Details initial, String note, Consumer<Details> save) {
         View content = LayoutInflater.from(context).inflate(R.layout.dialog_event, null);
         EditText title = content.findViewById(R.id.event_name);
@@ -43,14 +49,17 @@ public final class EventDialogs {
         dialog.show();
     }
 
+    /** 补上默认值后交给参数完整的 photos 方法，保持不同入口共用同一个实现。 */
     public static void photos(Context context, String title, List<Photo> photos, int max, Consumer<List<Photo>> next) {
         photos(context, title, photos, 1, max, next);
     }
 
+    /** 取得关联照片，具体执行交给 select。 */
     public static void photos(Context context, String title, List<Photo> photos, int min, int max, Consumer<List<Photo>> next) {
         select(context, title, photos, min, max, false, next);
     }
 
+    /** 照片集为空时直接说明原因，否则让用户在缩略图列表中确定要操作的照片。 */
     public static void select(Context context, String title, List<Photo> photos, int min, int max,
                               boolean preselect, Consumer<List<Photo>> next) {
         if (photos.isEmpty()) {
@@ -92,6 +101,7 @@ public final class EventDialogs {
         albumAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         albums.setAdapter(albumAdapter);
         albums.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            /** 根据选择器下标应用用户选中的选项。 */
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
                 if (position == 0) adapter.replace(photos);
                 else {
@@ -100,6 +110,7 @@ public final class EventDialogs {
                             ? "未分类" : photo.bucket())).collect(java.util.stream.Collectors.toList()));
                 }
             }
+            /** 选择器变为空时保留上一次有效值，等待下一次选中。 */
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(selected.size() >= min));

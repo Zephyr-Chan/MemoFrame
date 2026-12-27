@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 从本机记录组织杂志候选照片，按用户筛选生成页面内容。 */
 public final class MagazineStore {
     public record Card(long id, String title, String album, long startAt, long endAt, int pageCount, Photo cover) {}
     public record Export(long id, String title, Uri uri, String mime, long createdAt) {}
@@ -19,15 +20,22 @@ public final class MagazineStore {
     private final AssetStore assets;
     private final MediaLibrary media;
 
+    /** 保存数据库与媒体素材仓库的引用，后续通过标识联查照片与内容。 */
     public MagazineStore(MemoryDb db, AssetStore assets, MediaLibrary media) {
         this.db = db;
         this.assets = assets;
         this.media = media;
     }
 
+    /** 读取可选相册。 */
     public List<String> albums() { return media.albums(); }
+    /** 按当前条件筛选候选内容。 */
     public List<Photo> filter(String album, long startAt, long endAt) { return media.inAlbumRange(album, startAt, endAt); }
 
+    /**
+     * 校验刊名，结合相册与日期选出本期可用照片，创建期刊及初始版面。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public long create(String title, String album, long startAt, long endAt, List<Photo> photos) throws IOException {
         String name = title == null ? "" : title.trim();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 80) throw new IllegalArgumentException("杂志标题须为 1–80 个字符");
@@ -68,6 +76,7 @@ public final class MagazineStore {
         }
     }
 
+    /** 把当前选片写到指定期刊的下一页，建立页码与照片的关联。 */
     private void addPage(SQLiteDatabase sql, long issue, int order, String type, String title, String story,
                          String place, List<Photo> photos) {
         ContentValues page = new ContentValues();
@@ -87,6 +96,10 @@ public final class MagazineStore {
         }
     }
 
+    /**
+     * 查询列表卡片所需的摘要和封面。
+     * 联查 magazine_page、magazine_issue、magazine_page_photo。
+     */
     public List<Card> cards() {
         List<Card> cards = new ArrayList<>();
         String query = "SELECT m.id AS issue_id,m.title,m.source_album,m.range_start,m.range_end,"
@@ -101,6 +114,10 @@ public final class MagazineStore {
         return cards;
     }
 
+    /**
+     * 先读取期刊标题和封面选项，再按页码还原每页的标题与选片。
+     * 涉及的数据表为 magazine_issue、magazine_page，以占位参数限制查询范围。
+     */
     public Magazine get(long issueId) {
         SQLiteDatabase sql = db.getReadableDatabase();
         String title, album, status,coverStyle;
@@ -121,11 +138,13 @@ public final class MagazineStore {
         }
         return new Magazine(issueId, title, album, start, end, status,coverStyle, pages);
     }
+    /** 保存指定期刊的封面样式。文本与修改时间使用同一次写入，避免二者显示不同步。 */
     public void coverStyle(long issue,String value){
         CoverStyle style=CoverStyle.valueOf(value);ContentValues row=new ContentValues();row.put("cover_style",style.name());row.put("updated_at",System.currentTimeMillis());
         db.getWritableDatabase().update("magazine_issue",row,"id=?",id(issue));
     }
 
+    /** 通过期刊页与照片关联表按顺序查询。游标的每一行对应版面上的一个图片位置。 */
     private List<Photo> pagePhotos(long pageId) {
         List<Photo> photos = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT a.* FROM magazine_page_photo p"
@@ -135,6 +154,10 @@ public final class MagazineStore {
         return photos;
     }
 
+    /**
+     * 清理期刊标题和说明并按字符数判断是否可以保存。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void editTitle(long issue, String title) {
         String name = title == null ? "" : title.trim();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 80) throw new IllegalArgumentException("标题须为 1–80 个字符");
@@ -154,6 +177,7 @@ public final class MagazineStore {
         }
     }
 
+    /** 校验当前页的内容，修改选片或说明后按原页码重新显示。使用行标识限定本次更新，避免影响其他记录。 */
     public void editPage(long pageId, String title, String story, String place) {
         String name = title == null ? "" : title.trim();
         String note = story == null ? "" : story.trim();
@@ -167,6 +191,7 @@ public final class MagazineStore {
         db.getWritableDatabase().update("magazine_page", row, "id=?", id(pageId));
     }
 
+    /** 记录这次导出的媒体地址和所属作品标识，作品档案可以据此重新打开成品。 */
     public void recordExport(long issue, String title, Uri uri, String mime) {
         ContentValues row = new ContentValues();
         row.put("issue_id", issue);
@@ -181,6 +206,7 @@ public final class MagazineStore {
         db.getWritableDatabase().update("magazine_issue", status, "id=?", id(issue));
     }
 
+    /** 读取历史导出的编号、文件位置和时间，逐行转换成可以打开的成品条目。 */
     public List<Export> exports() {
         List<Export> exports = new ArrayList<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT id,issue_title,output_uri,mime_type,created_at"
@@ -190,5 +216,6 @@ public final class MagazineStore {
         return exports;
     }
 
+    /** 把一条记录的数值编号转换为 SQL 占位符需要的字符串参数。 */
     private static String[] id(long value) { return new String[]{Long.toString(value)}; }
 }

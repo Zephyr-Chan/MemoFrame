@@ -1,3 +1,4 @@
+<!-- 布局：大图导航条里的缩略图。 -->
 <ImageView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/inspect_image" android:layout_width="54dp" android:layout_height="match_parent"
     android:layout_marginHorizontal="2dp" android:background="@drawable/inspect_thumb"

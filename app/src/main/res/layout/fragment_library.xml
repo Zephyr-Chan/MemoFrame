@@ -1,3 +1,4 @@
+<!-- 布局：图库工具栏、筛选与照片列表。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
@@ -8,10 +9,9 @@
             android:gravity="center_vertical" android:orientation="horizontal">
             <TextView style="@style/PageHeading" android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:text="@string/library_title" android:textSize="28sp" />
-            <Button android:id="@+id/scan" style="@style/LibraryButton" android:visibility="gone" android:text="@string/scan" />
             <Button android:id="@+id/import_photos" style="@style/ActionPrimary" android:layout_width="wrap_content"
-                android:layout_marginStart="6dp" android:paddingHorizontal="10dp" android:visibility="gone"
-                android:text="@string/import_photos" />
+                android:layout_marginStart="6dp" android:paddingHorizontal="12dp"
+                android:drawableStart="@drawable/ic_add" android:drawableTint="@color/on_accent" android:drawablePadding="4dp" android:text="导入" android:contentDescription="导入照片" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="10dp" android:gravity="center_vertical" android:orientation="horizontal">
@@ -24,14 +24,13 @@
                 android:src="@drawable/ic_more" app:tint="@color/timeline_ink" android:background="@drawable/action_soft" />
         </LinearLayout>
         <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginVertical="6dp" android:scrollbars="none">
+            android:layout_marginVertical="5dp" android:scrollbars="horizontal" android:fadeScrollbars="true">
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
                 <Button android:id="@+id/library_all" style="@style/GalleryFilter" android:text="@string/library_all" />
                 <Button android:id="@+id/library_starred" style="@style/GalleryFilter" android:text="@string/library_favorites" />
                 <Button android:id="@+id/library_pending" style="@style/GalleryFilter" android:text="@string/library_pending" />
                 <Button android:id="@+id/filter" style="@style/GalleryFilter" android:text="@string/library_date" />
-                <Button android:id="@+id/album_filter" style="@style/GalleryFilter" android:text="相簿来源" />
-                <Button android:id="@+id/smart_albums" style="@style/GalleryFilter" android:text="@string/smart_albums" />
+                <Button android:id="@+id/album_filter" style="@style/GalleryFilter" android:text="相簿" />
                 <Button android:id="@+id/library_samples" style="@style/GalleryFilter" android:text="@string/library_demo_filter" />
             </LinearLayout>
         </HorizontalScrollView>

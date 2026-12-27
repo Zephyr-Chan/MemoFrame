@@ -12,15 +12,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** 管理应用私有图片的文件路径和导入副本，供故事和行程长期引用。 */
 public final class AssetStore {
     private final Context context;
     private final File directory;
 
+    /** 创建 AssetStore，保存context供后续方法使用。 */
     public AssetStore(Context context) {
         this.context = context;
         directory = new File(context.getFilesDir(), "assets");
     }
 
+    /** 检查照片是否已有可以复用的私有路径，只为仍依赖外部授权的素材准备新副本。 */
     public Prepared prepare(List<Photo> photos) throws IOException {
         Prepared prepared = new Prepared();
         try {
@@ -51,11 +54,13 @@ public final class AssetStore {
         }
     }
 
+    /** 为这次图片写入分配独立文件。 */
     public File newImageFile() throws IOException {
         Files.createDirectories(directory.toPath());
         return new File(directory, UUID.randomUUID() + ".jpg");
     }
 
+    /** 将当前时刻与拍摄时间的差转换成相对时间文案。 */
     public String relative(File file) {
         return "assets/" + file.getName();
     }
@@ -64,6 +69,7 @@ public final class AssetStore {
         private final Map<Long, File> copies = new LinkedHashMap<>();
         private boolean committed;
 
+        /** 将比较的两张照片分别交给对应图片控件，按用户选择连接或独立控制缩放。 */
         public void bind(SQLiteDatabase db) {
             for (var copy : copies.entrySet()) {
                 ContentValues values = new ContentValues();
@@ -74,8 +80,10 @@ public final class AssetStore {
             }
         }
 
+        /** 在关联记录写入成功后确认这些素材不再是临时文件。 */
         public void committed() { committed = true; }
 
+        /** 先看素材是否已被业务记录正式接收。尚未确认时才清理本轮暂存的照片，原片和已提交的成品都保留。 */
         @Override public void close() {
             if (committed) return;
             for (File file : copies.values()) {

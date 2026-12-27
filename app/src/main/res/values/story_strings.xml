@@ -1,3 +1,4 @@
+<!-- 资源：故事编辑与导出。 -->
 <resources>
     <string name="story_preview">故事版式预览</string>
     <string name="story_needs">照片不足，请先在影像库导入照片。当前模板为 %1$s</string>

@@ -1,3 +1,4 @@
+<!-- 布局：大图翻页区及底部缩略图。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/night_base" android:orientation="vertical">

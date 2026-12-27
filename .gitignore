@@ -20,4 +20,13 @@ server/memoframe-railway.zip
 
 Toolkit/
 .workbuddy/
-docs/
+# 课堂资料与运行时迁移脚本一起提交。保留文档引用的研究记录。
+docs/~$*
+*.log
+*.bak
+*.tmp
+*.pyc
+**/__pycache__/
+*.apk
+*.aab
+/submission/

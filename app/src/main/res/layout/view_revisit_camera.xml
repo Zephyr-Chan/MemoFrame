@@ -1,3 +1,4 @@
+<!-- 布局：回访相机取景和旧照对齐层。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="#121913">
     <androidx.camera.view.PreviewView android:id="@+id/camera_preview"

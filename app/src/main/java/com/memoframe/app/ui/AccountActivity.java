@@ -9,9 +9,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import com.memoframe.app.media.Photo;
 
-/** Editable local profile. Contact fields are not login credentials or verified identifiers. */
+/** 展示本机社群名片，读取并保存头像与昵称。
+ * Editable local profile. Contact fields are not login credentials or verified identifiers. */
 public final class AccountActivity extends ToolActivity {
     private Photo avatar;
+    /** 绑定头像、昵称和资料编辑。短按与长按分别绑定，查看内容和管理操作共用同一张卡片。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);title("账户资料");status.setText("本机账户资料 · 在线账户可在右上角菜单管理");
         action("在线登录与注册",()->startActivity(new android.content.Intent(this,OnlineCommunityActivity.class)));
@@ -39,6 +41,7 @@ public final class AccountActivity extends ToolActivity {
             });
         });
     }
+    /** 为用户输入创建带提示的编辑框。 */
     private EditText field(LinearLayout form,String hint,String value,int max) {
         EditText input=new EditText(this);input.setHint(hint);input.setText(value);input.setSingleLine(true);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});

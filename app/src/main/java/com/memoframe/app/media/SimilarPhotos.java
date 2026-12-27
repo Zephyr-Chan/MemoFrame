@@ -12,6 +12,7 @@ import java.util.*;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 
+/** 依据照片特征组织重复和相似候选，交给用户复核。 */
 public final class SimilarPhotos {
     private static final int VERSION = 2;
     public static final int BATCH = 500;
@@ -19,6 +20,7 @@ public final class SimilarPhotos {
     private final MemoryDb db;
     private final MediaLibrary media;
 
+    /** 保存数据库与媒体素材仓库的引用，后续通过标识联查照片与内容。 */
     public SimilarPhotos(Context context, MemoryDb db, MediaLibrary media) {
         this.context = context.getApplicationContext();
         this.db = db;
@@ -29,6 +31,10 @@ public final class SimilarPhotos {
     private record Bucket(int segment, long prefix) {}
     public record Result(List<List<Photo>> groups, int read, int total) {}
 
+    /**
+     * 为候选照片计算指纹并组织相似组，向调用方报告处理进度。
+     * 联查 media_asset、media_fingerprint、cleanup_queue。
+     */
     public Result analyze(int offset, CancellationSignal cancel, IntConsumer progress) {
         List<Photo> photos = media.read("SELECT a.* FROM media_asset a WHERE " + MediaLibrary.VISIBLE
                 + " ORDER BY a.captured_at DESC,a.id DESC LIMIT ? OFFSET ?", Integer.toString(BATCH), Integer.toString(offset));
@@ -55,6 +61,10 @@ public final class SimilarPhotos {
         return new Result(group(fingerprints, batchIds, cancel), read, photos.size());
     }
 
+    /**
+     * 为当前照片取得相似度指纹。
+     * 涉及的数据表为 media_fingerprint、media_asset，以占位参数限制查询范围。
+     */
     private Fingerprint fingerprint(Photo photo) throws IOException {
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT dhash,quality,sha256 FROM media_fingerprint WHERE asset_id=?"
                 + " AND source_modified_at=? AND source_size=? AND algorithm_version=?",
@@ -102,6 +112,10 @@ public final class SimilarPhotos {
     }
 
     // Nine independent bit blocks guarantee shared candidates at Hamming distance <=8.
+    /**
+     * 先用特征桶缩小需要比较的候选，再合并相似照片，减少全库逐对计算。
+     * 通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     */
     private static List<List<Photo>> group(List<Fingerprint> source, Set<Long> batch,
                                            CancellationSignal cancel) {
         Map<Bucket,List<Integer>> slots=new HashMap<>();
@@ -137,6 +151,7 @@ public final class SimilarPhotos {
         }
         return result;
     }
+    /** 根据照片特征建立候选桶。 */
     private static Bucket bucket(Fingerprint fp,int segment) {
         int bits=segment==8?8:7;
         return new Bucket(segment,(fp.hash() >>> (segment*7)) & ((1L<<bits)-1));

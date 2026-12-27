@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
+/** 管理视频筛选、回顾顺序与播放状态，离开页面时暂停播放。 */
 public final class VideoFragment extends Fragment {
     private final List<Clip> items = new ArrayList<>();
     private final androidx.activity.result.ActivityResultLauncher<String[]> permissions =
@@ -64,12 +65,15 @@ public final class VideoFragment extends Fragment {
     private final String[] keys = {"all","favorites","demo"};
     private final String[] labels = {"我的视频","珍藏视频","演示视频"};
 
+    /** 把 fragment_video.xml 交给父类，系统创建 Fragment 的视图时就按这份布局加载。 */
     public VideoFragment() { super(R.layout.fragment_video); }
 
+    /** 准备视频卡片和竖向翻页监听。滚动到新页面时只给当前卡片接入播放器，离开后取消延时切换。 */
     @Override public void onViewCreated(View root, Bundle saved) {
         stores = Stores.get(requireContext());
         root.findViewById(R.id.video_home).setOnClickListener(v -> ((ReviewHubFragment)requireParentFragment()).show(false));
         requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(),new androidx.activity.OnBackPressedCallback(true){
+            /** 先处理当前页面的选择或子层级，再决定是否交给系统返回。 */
             @Override public void handleOnBackPressed(){((ReviewHubFragment)requireParentFragment()).show(false);}
         });
         scope = stores.preferences.getString("video_scope","all");
@@ -88,6 +92,7 @@ public final class VideoFragment extends Fragment {
         pager.setOrientation(ViewPager2.ORIENTATION_VERTICAL);
         pager.setOffscreenPageLimit(1);
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            /** 记住新选中的视频位置，切换当前卡片对应的播放对象。 */
             @Override public void onPageSelected(int at) {
                 if (loading || at >= items.size()) return;
                 cancelAutoNext();
@@ -95,6 +100,7 @@ public final class VideoFragment extends Fragment {
                 bind(at);
                 pager.post(VideoFragment.this::play);
             }
+            /** 区分拖动和翻页完成，确定何时可以处理新页。 */
             @Override public void onPageScrollStateChanged(int state) {
                 if (state == ViewPager2.SCROLL_STATE_DRAGGING) interaction();
                 if (state == ViewPager2.SCROLL_STATE_IDLE) play();
@@ -104,26 +110,30 @@ public final class VideoFragment extends Fragment {
         root.findViewById(R.id.video_scan).setOnClickListener(v -> scan());
         root.findViewById(R.id.video_demo).setOnClickListener(v -> choose("demo"));
         root.findViewById(R.id.video_stats).setOnClickListener(v -> startActivity(new Intent(requireContext(),StatsActivity.class)));
-        root.findViewById(R.id.video_add).setOnClickListener(v -> ChoiceSheet.show(requireContext(),"视频选项",
-                new String[]{"选择视频","扫描本机视频","查看视频待清理","截取 GIF 或动态照片",
-                        stores.preferences.getBoolean("video_random",false) ? "切换为顺序播放" : "切换为随机播放"},-1,i -> {
-                    if (i==0) pick();
-                    else if (i==1) scan();
-                    else if (i==2) startActivity(new Intent(requireContext(),VideoQueueActivity.class));
-                    else {
-                        if(i==3){
-                            var clip=current();
-                            var open=new Intent(requireContext(),MotionStudioActivity.class);
-                            if(clip!=null)open.setData(clip.uri());
-                            startActivity(open);return;
-                        }
-                        boolean random = !stores.preferences.getBoolean("video_random",false);
-                        stores.preferences.edit().putBoolean("video_random",random).apply();
-                        currentId = -1;
-                        load(false);
-                        message(random ? "已切换为随机播放" : "已切换为顺序播放");
-                    }
-                }));
+        root.findViewById(R.id.video_add).setOnClickListener(v -> {
+            boolean empty = blank.getVisibility() == View.VISIBLE;
+            String order = stores.preferences.getBoolean("video_random",false) ? "改为顺序播放" : "改为随机播放";
+            String[] options = empty
+                    ? new String[]{"查看视频待清理","截取 GIF 或动态照片",order}
+                    : new String[]{"查看视频待清理","截取 GIF 或动态照片",order,"选择视频","扫描本机视频"};
+            ChoiceSheet.show(requireContext(),"视频选项",options,-1, i -> {
+                if (i == 0) startActivity(new Intent(requireContext(),VideoQueueActivity.class));
+                else if (i == 1) {
+                    var video = current();
+                    var intent = new Intent(requireContext(),MotionStudioActivity.class);
+                    if (video != null) intent.setData(video.uri());
+                    startActivity(intent);
+                } else if (i == 2) {
+                    boolean random = !stores.preferences.getBoolean("video_random",false);
+                    stores.preferences.edit().putBoolean("video_random",random).apply();
+                    currentId = -1;
+                    load(false);
+                    message(random ? "已切换为随机播放" : "已切换为顺序播放");
+                } else if (i == 3) pick();
+                else scan();
+            });
+        });
+
         filter.setOnClickListener(v -> ChoiceSheet.show(requireContext(),"视频来源",labels,
                 java.util.Arrays.asList(keys).indexOf(scope),i -> choose(keys[i])));
         heart.setOnClickListener(v -> {
@@ -167,11 +177,13 @@ public final class VideoFragment extends Fragment {
         });
     }
 
+    /** 发起系统媒体选择。 */
     private void pick() {
         picker.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.VideoOnly.INSTANCE).build());
     }
 
+    /** 处理系统选择器返回的媒体地址。 */
     private void picked(List<Uri> result) {
         if (result.isEmpty()) return;
         task(() -> stores.videos.pick(result), n -> {
@@ -181,12 +193,14 @@ public final class VideoFragment extends Fragment {
         });
     }
 
+    /** 逐批读取系统提供的媒体并同步到本机索引。 */
     private void scan() {
         stores.preferences.edit().putBoolean("video_scan",true).apply();
         if (stores.videos.allowed() && android.os.Build.VERSION.SDK_INT < 34) choose("all");
         else permissions.launch(VideoStore.permissions());
     }
 
+    /** 根据所选顺序和时间范围准备本轮视频，更新后再交给播放器。 */
     private void choose(String key) {
         scope = key;
         currentId = stores.preferences.getLong("video_id_"+key,-1);
@@ -194,12 +208,16 @@ public final class VideoFragment extends Fragment {
         load(true);
     }
 
+    /** 每次返回前台都调用 load，保证显示的是本次返回时的内容。 */
     @Override public void onResume() { super.onResume(); load(true); }
+    /** 暂停当前播放器并取消延时翻页，避免切换到底栏其他标签时继续播放。 */
     @Override public void onPause() { cancelAutoNext(); player.release(); super.onPause(); }
+    /** 把 id 放入 Bundle，页面重建时从这些键恢复操作现场。 */
     @Override public void onSaveInstanceState(Bundle out) {
         out.putLong("id",currentId);
         super.onSaveInstanceState(out);
     }
+    /** 视图销毁前，撤销自动切换、取消尚未完成的任务、释放播放或渲染资源。 */
     @Override public void onDestroyView() {
         generation++;
         cancelAutoNext();
@@ -209,6 +227,7 @@ public final class VideoFragment extends Fragment {
         super.onDestroyView();
     }
 
+    /** 先给本次查询分配新序号，释放旧播放器并取消仍在执行的扫描，结果返回时仅接受本次选择的视频。 */
     private void load(boolean refresh) {
         int expected = ++generation;
         player.release();
@@ -252,12 +271,14 @@ public final class VideoFragment extends Fragment {
         });
     }
 
+    /** 按当前页码取得正在浏览的条目。 */
     private Clip current() {
         int at = pager.getCurrentItem();
         if (loading || at >= items.size() || pager.getScrollState()!=ViewPager2.SCROLL_STATE_IDLE) return null;
         return items.get(at);
     }
 
+    /** 将比较的两张照片分别交给对应图片控件，按用户选择连接或独立控制缩放。 */
     private void bind(int at) {
         cancelAutoNext();
         Clip item = items.get(at);
@@ -269,12 +290,14 @@ public final class VideoFragment extends Fragment {
         delete.setVisibility(item.system()?View.VISIBLE:View.GONE);
     }
 
+    /** 切换当前项目的喜欢状态。 */
     private void like(boolean favorite) {
         heart.setImageResource(favorite?R.drawable.ic_hearted:R.drawable.ic_heart);
         heart.setColorFilter(favorite ? 0xffff6583 : 0xffffffff);
         heart.setContentDescription(favorite?"取消珍藏视频":"珍藏视频");
     }
 
+    /** 找到当前可见的视频卡片，使用它的画面控件播放选中视频，避免其他卡片同时出声。 */
     private void play() {
         if (getView() == null || !isResumed()) return;
         Clip item = current();
@@ -286,14 +309,17 @@ public final class VideoFragment extends Fragment {
         player.attach(page.itemView.findViewById(R.id.video_texture),item,note);
     }
 
+    /** 将当前状态说明显示到提示区。 */
     private void message(String text) { Toast.makeText(requireContext(),text,Toast.LENGTH_SHORT).show(); }
 
+    /** 根据当前播放规则处理自然播放结束。 */
     private void completed(long id) {
         if (!isAdded() || id != currentId) return;
         endedVideo = id;
         scheduleAutoNext();
     }
 
+    /** 用户手动操作时更新自动播放计时。 */
     private void interaction() {
         if (endedVideo < 0) return;
         idleHandler.removeCallbacks(advanceAfterIdle);
@@ -301,16 +327,19 @@ public final class VideoFragment extends Fragment {
         else endedVideo = -1;
     }
 
+    /** 安排下一次自动切换，用户暂停或离开页面时可以取消。 */
     private void scheduleAutoNext() {
         idleHandler.removeCallbacks(advanceAfterIdle);
         idleHandler.postDelayed(advanceAfterIdle, 10_000);
     }
 
+    /** 撤下尚未执行的切换回调，防止切到别的页面后继续播放。 */
     private void cancelAutoNext() {
         idleHandler.removeCallbacks(advanceAfterIdle);
         endedVideo = -1;
     }
 
+    /** 提交当前页面的后台任务。 */
     private <T> void task(Callable<T> job, Consumer<T> done) {
         int token = generation;
         ScreenTasks.run(this, job, done, error -> {
@@ -323,12 +352,15 @@ public final class VideoFragment extends Fragment {
 
     private final class Pages extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final com.bumptech.glide.RequestManager images = Glide.with(VideoFragment.this);
+        /** 以 items 的当前长度作为列表行数，供 RecyclerView 分配可见卡片。 */
         @Override public int getItemCount() { return items.size(); }
+        /** 加载 video_page.xml，由 ViewHolder 保存控件引用，滚动复用时只需换数据。 */
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type) {
             View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.video_page,parent,false);
             return new RecyclerView.ViewHolder(v) {};
         }
         // Single-finger gestures stay with paging/playback; two fingers control zoom.
+        /** 取当前位置的列表记录重新填充复用的卡片，为本次内容绑定点击回调。短按与长按分别绑定，查看内容和管理操作共用同一张卡片。 */
         @android.annotation.SuppressLint("ClickableViewAccessibility")
         @Override public void onBindViewHolder(RecyclerView.ViewHolder holder,int at) {
             Clip clip = items.get(at);
@@ -343,6 +375,7 @@ public final class VideoFragment extends Fragment {
             root.setOnLongClickListener(v -> currentId == clip.id() && player.speed(true));
             ScaleGestureDetector zoom = new ScaleGestureDetector(root.getContext(), new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 private float scale = 1f;
+                /** 读取本次捏合的缩放变化量，围绕手势焦点更新画面。 */
                 @Override public boolean onScale(ScaleGestureDetector detector) {
                     scale = Math.max(1f, Math.min(3f, scale * detector.getScaleFactor()));
                     for (View target : new View[]{image, texture}) {
@@ -367,7 +400,9 @@ public final class VideoFragment extends Fragment {
                 return event.getPointerCount() > 1 || zoom.isInProgress();
             });
         }
+        /** 列表项重新进入窗口时按当前展示状态恢复内容。 */
         @Override public void onViewAttachedToWindow(RecyclerView.ViewHolder h) { h.itemView.post(VideoFragment.this::play); }
+        /** 回收列表行时清除之前绑定的素材，供新卡片重新使用。 */
         @Override public void onViewRecycled(RecyclerView.ViewHolder h) {
             images.clear((ImageView)h.itemView.findViewById(R.id.video_cover));
         }

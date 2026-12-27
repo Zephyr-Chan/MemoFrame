@@ -1,3 +1,4 @@
+<!-- 控件背景：扇形相片边框。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <stroke android:width="1.5dp" android:color="#E6FFFFFF" />
     <corners android:radius="20dp" />

@@ -1,34 +1,42 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 布局：作品分类、布局选择和筛选结果。 -->
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:paddingHorizontal="4dp" android:paddingBottom="9dp">
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp" android:paddingBottom="6dp">
         <TextView android:id="@+id/archive_all" style="@style/ArchiveTab" android:text="@string/archive_all" />
         <TextView android:id="@+id/archive_drafts" style="@style/ArchiveTab" android:text="@string/archive_drafts" />
         <TextView android:id="@+id/archive_published" style="@style/ArchiveTab" android:text="@string/archive_published" />
     </LinearLayout>
-    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:scrollbars="none" android:overScrollMode="never">
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="4dp"
-            android:paddingVertical="3dp" android:background="@drawable/glass">
-            <TextView android:id="@+id/archive_mode_collection" style="@style/ArchiveTab" android:text="合集" />
-            <TextView android:id="@+id/archive_mode_tile" style="@style/ArchiveTab" android:text="平铺" />
-            <TextView android:id="@+id/archive_mode_masonry" style="@style/ArchiveTab" android:text="瀑布流" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="4dp" android:gravity="center_vertical" android:layout_marginBottom="10dp">
+        <TextView android:id="@+id/archive_categories" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="48dp" android:gravity="center_vertical" android:text="全部分类" android:ellipsize="end"
+            android:drawableEnd="@drawable/ic_down" android:drawableTint="@color/accent" android:paddingHorizontal="11dp"
+            android:background="@drawable/feed_shortcuts" android:drawablePadding="3dp" android:singleLine="true"
+            android:textColor="@color/ink" android:textSize="14sp" android:clickable="true" android:focusable="true"/>
+        <ImageButton android:id="@+id/archive_add_category" android:layout_width="44dp" android:layout_height="48dp"
+            android:contentDescription="新建分类" android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_add" app:tint="@color/accent" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center_vertical"
+            android:background="@drawable/feed_shortcuts" android:paddingHorizontal="2dp">
+            <ImageButton android:id="@+id/archive_mode_collection" style="@style/ArchiveViewButton" android:src="@drawable/ic_archive_sections" android:contentDescription="合集"/>
+            <ImageButton android:id="@+id/archive_mode_tile" style="@style/ArchiveViewButton" android:src="@drawable/ic_archive_tiles" android:contentDescription="平铺"/>
+            <ImageButton android:id="@+id/archive_mode_masonry" style="@style/ArchiveViewButton" android:src="@drawable/ic_archive_masonry" android:contentDescription="瀑布流"/>
         </LinearLayout>
-    </HorizontalScrollView>
-    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:scrollbars="none" android:overScrollMode="never">
-        <LinearLayout android:id="@+id/archive_categories" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:orientation="horizontal"
-            android:paddingHorizontal="4dp" android:paddingBottom="12dp" />
-    </HorizontalScrollView>
+    </LinearLayout>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/archive_grid" android:layout_width="match_parent"
             android:layout_height="match_parent" android:paddingBottom="10dp" android:clipToPadding="false" />
-        <TextView android:id="@+id/archive_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="center" android:layout_margin="13dp" android:padding="21dp" android:gravity="center"
-            android:background="@drawable/shape_demo" android:textSize="16sp" android:textColor="@color/muted"
-            android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="12dp">
+            <TextView android:id="@+id/archive_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:drawableTop="@drawable/ic_archive" android:drawableTint="@color/accent"
+                android:drawablePadding="12dp" android:paddingBottom="12dp" android:textSize="15sp"
+                android:textColor="@color/muted" android:visibility="gone" />
+            <Button android:id="@+id/archive_reset" style="@style/ActionSoft" android:text="查看全部分类"
+                android:layout_width="wrap_content" android:visibility="gone"/>
+        </LinearLayout>
     </FrameLayout>
 </LinearLayout>

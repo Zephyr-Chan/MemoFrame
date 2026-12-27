@@ -1,5 +1,7 @@
 package com.memoframe.app.ui;
 
+import com.memoframe.app.media.PhotoAccess;
+
 import static com.memoframe.app.ui.ScreenTasks.errorMessage;
 
 import android.Manifest;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/** 连接足迹扫描、手动行程和站点编辑，单独处理用户开启的路线记录。 */
 public final class TripActivity extends ToolActivity {
     private static final int MEDIA_LOCATION = 7101, LOCATION = 7102, MEDIA_ACCESS = 7103;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -49,6 +52,7 @@ public final class TripActivity extends ToolActivity {
     private android.os.CancellationSignal nameScan;
     private final Runnable routeTick = this::refreshLiveRoute;
 
+    /** 准备行程列表和定位扫描入口，读取用户指定的行程后进入相应页。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if(state!=null)importTarget=state.getLong("import_target");
@@ -61,13 +65,14 @@ public final class TripActivity extends ToolActivity {
         });
     }
 
+    /** 页面恢复时重新核对足迹地图和手动行程列表。关联操作可从 list、indexPlaces 的调用处定位。 */
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         if (trip > 0) detail(); else {
             list();
             if(indexingGps)return;
-            if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_MEDIA_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){
+            if(PhotoAccess.canReadLocation(this)){
                 stores.preferences.edit().putBoolean("gps_permission_prompted",true).apply();
                 indexPlaces(false);
             }else if(!stores.preferences.getBoolean("gps_permission_prompted",false)){
@@ -76,6 +81,7 @@ public final class TripActivity extends ToolActivity {
         }
     }
 
+    /** 失去焦点时，取消尚未完成的任务、移除排队的界面回调、清空不再使用的引用。 */
     @Override protected void onPause() {
         resumed = false;
         if(nameScan!=null){nameScan.cancel();nameScan=null;}
@@ -83,6 +89,7 @@ public final class TripActivity extends ToolActivity {
         super.onPause();
     }
 
+    /** 组件销毁前，取消尚未完成的任务、移除排队的界面回调、清空不再使用的引用。 */
     @Override protected void onDestroy() {
         handler.removeCallbacks(routeTick);
         if(gpsScan!=null)gpsScan.cancel();
@@ -91,6 +98,7 @@ public final class TripActivity extends ToolActivity {
         super.onDestroy();
     }
 
+    /** 把 import_target 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong("import_target",importTarget);
         state.putLong(TripTrackingService.EXTRA_TRIP_ID, trip);
@@ -99,6 +107,7 @@ public final class TripActivity extends ToolActivity {
 
     private AlertDialog timelineDialog;
     private int mapVersion;
+    /** 把照片的地理分组交给地图，把手动创建的行程单独交给行程列表。用户可以主动挑选旧记录导入。宿主正在退出时跳过后续界面操作。 */
     private void list() {
         if(nameScan!=null){nameScan.cancel();nameScan=null;}
         int token=++mapVersion;
@@ -183,7 +192,8 @@ public final class TripActivity extends ToolActivity {
         });
     }
 
-    /** Names are slower than EXIF. Paint the map first and update only the summary in batches. */
+    /** 读取已有定位记录并补充缺失地名，完成后刷新城市分组。通过 throwIfCanceled 检查停止请求，中途取消时不再处理下一批。
+     *  Names are slower than EXIF. Paint the map first and update only the summary in batches. */
     private void resolveCities(PhotoPlaceStore.Album album,int trips){
         if(nameScan!=null||!resumed)return;
         var names=new com.memoframe.app.media.PlaceNames(this);
@@ -211,6 +221,7 @@ public final class TripActivity extends ToolActivity {
             return true;
         },ok->{if(nameScan!=signal)return;nameScan=null;if(mapHint!=null)mapHint.setText("双指缩放 · 点按查看 · 长按照片标记换封面");},error->{if(nameScan==signal){nameScan=null;if(mapHint!=null)mapHint.setText("部分城市暂未识别，稍后可继续补全 · 长按标记换封面");}});
     }
+    /** 将统计结果绑定到地图下方的行程摘要。 */
     private void updateSummary(FootprintSummary.Stats stats){
         if(footprintSummary==null||!(footprintSummary.getParent() instanceof LinearLayout screen))return;
         int position=screen.indexOfChild(footprintSummary);var params=footprintSummary.getLayoutParams();
@@ -219,20 +230,13 @@ public final class TripActivity extends ToolActivity {
 
     private record TripIndex(List<TripStore.Card> cards, PhotoPlaceStore.Album album, int pending, FootprintSummary.Stats stats) {}
 
+    /** 检测相册授权和原始位置读取权，满足条件才进入手动触发的照片定位扫描。 */
     private void scanPlaces() {
-        if (com.memoframe.app.media.PhotoAccess.scope(this) == com.memoframe.app.media.PhotoAccess.Scope.NONE) {
-            status.setText("需要先授权访问照片，才能读取拍摄地点。");
-            requestPermissions(com.memoframe.app.media.PhotoAccess.permissions(), MEDIA_ACCESS);
-            return;
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            status.setText("正在请求原始照片位置权限…");
-            requestPermissions(new String[]{Manifest.permission.ACCESS_MEDIA_LOCATION}, MEDIA_LOCATION);
-            return;
-        }
+        if (!PhotoAccess.ensureLocationAccess(this, MEDIA_ACCESS, MEDIA_LOCATION, status::setText)) return;
         indexPlaces(true);
     }
 
+    /** 调用位置索引任务，在扫描期间展示进度，结束时刷新地图。 */
     private void indexPlaces(boolean retry) {
         if(indexingGps)return;
         indexingGps=true;
@@ -265,6 +269,7 @@ public final class TripActivity extends ToolActivity {
         });
     }
 
+    /** 打开当前位置关联的照片列表。通过 Intent 的 ids、photo、safe_browse 传递这次操作所需参数。 */
     private void openPhotos(List<PhotoPlaceStore.Located> group) {
         if(group.isEmpty())return;
         var first=group.get(0);
@@ -316,7 +321,9 @@ public final class TripActivity extends ToolActivity {
         });
     }
 
+    /** 收集用户输入的行程标题和日期，确认后创建可手动维护的行程。 */
     private void createManual(){createManual(List.of());}
+    /** 收集用户输入的行程标题和日期，确认后创建可手动维护的行程。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void createManual(List<PhotoPlaceStore.Located> initialPhotos) {
         EditText name = new EditText(this);
         name.setSingleLine(true);
@@ -359,6 +366,7 @@ public final class TripActivity extends ToolActivity {
         dialog.show();
     }
 
+    /** 打开系统日期选择器，将用户确认的年月日传给当前操作。 */
     private void chooseDate(LocalDate[] dates, int index, android.widget.Button start, android.widget.Button end) {
         LocalDate initial = dates[index];
         new DatePickerDialog(this, (picker, year, month, day) -> {
@@ -368,12 +376,14 @@ public final class TripActivity extends ToolActivity {
         }, initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
     }
 
+    /** 把所选日期和操作提示绑定到日期按钮。 */
     private void styleDate(android.widget.Button button, String label, LocalDate value) {
         button.setText(label + " · " + value.format(DateTimeFormatter.ISO_LOCAL_DATE));
     }
 
     private record TripDetail(TripStore.Card card, List<Photo> photos, List<TripPoint> points,List<TripStore.Stop> stops,Map<Long,Long> assignments) {}
 
+    /** 按行程编号组装站点、照片和游记，把操作绑定到当前打开的行程。 */
     private void detail() {
         ++mapVersion;
         if(nameScan!=null){nameScan.cancel();nameScan=null;}
@@ -487,11 +497,13 @@ public final class TripActivity extends ToolActivity {
         });
     }
 
+    /** 安排下一次实时路线更新。 */
     private void scheduleRouteRefresh() {
         handler.removeCallbacks(routeTick);
         if (resumed && trip > 0 && TripTrackingService.active(this, trip)) handler.postDelayed(routeTick, 15_000);
     }
 
+    /** 重查本次行程的最新轨迹点，将结果交给地图并更新路线摘要。 */
     private void refreshLiveRoute() {
         if (!resumed || trip <= 0 || !TripTrackingService.active(this, trip)) return;
         long selected = trip;
@@ -538,6 +550,7 @@ public final class TripActivity extends ToolActivity {
                     }).show();
             });
         });
+    /** 用当前站点内容填充表单，按游览日保存名称和攻略备注。 */
     private void stopForm(TripStore.Stop stop){
         var form=PhotoViews.column(this);
         var day=new EditText(this);day.setInputType(InputType.TYPE_CLASS_NUMBER);day.setHint("第几天");day.setText(stop==null?"1":""+stop.day());
@@ -553,7 +566,9 @@ public final class TripActivity extends ToolActivity {
             run(()->{stores.trips.stop(selected,stop==null?0:stop.id(),Integer.parseInt(number),title,note);return true;},ok->{box.dismiss();detail();},e->place.setError("请填写 1–365 天、地点名称和攻略"));
         });
     }
+    /** 把本次选中的照片与目标记录关联，保留后续展示所需的顺序。 */
     private void addPhotos(long selected){addPhotos(selected,null);}
+    /** 把本次选中的照片与目标记录关联，保留后续展示所需的顺序。 */
     private void addPhotos(long selected,TripStore.Stop stop) {
         run(() -> {
             var options=stores.trips.availableFor(selected);
@@ -575,6 +590,7 @@ public final class TripActivity extends ToolActivity {
                 }, saved -> detail())));
     }
 
+    /** 根据路线记录状态启动或停止采集，启动前先检查设备定位授权。 */
     private void toggleTracking(long selected) {
         if (TripTrackingService.active(this, selected)) {
             TripTrackingService.stop(this);
@@ -593,6 +609,7 @@ public final class TripActivity extends ToolActivity {
         }
     }
 
+    /** 以当前行程为目标编辑文字和日期，提交后重读详情页。 */
     private void editTrip(TripStore.Card card) {
         EditText name = new EditText(this);
         name.setSingleLine(true);
@@ -604,16 +621,17 @@ public final class TripActivity extends ToolActivity {
                 }, saved -> detail())).show();
     }
 
+    /** 根据请求码判断是读取相册、原始位置还是实时轨迹授权，继续执行对应的扫描或路线记录。 */
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
         if (requestCode == MEDIA_ACCESS) {
-            if (com.memoframe.app.media.PhotoAccess.scope(this) == com.memoframe.app.media.PhotoAccess.Scope.NONE) {
+            if (PhotoAccess.scope(this) == PhotoAccess.Scope.NONE) {
                 status.setText("未授权访问照片，无法读取拍摄地点。你仍可手动建行程并加入照片。 ");
             } else {
                 scanPlaces();
             }
         } else if (requestCode == MEDIA_LOCATION) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED) indexPlaces(true);
+            if (PhotoAccess.canReadLocation(this)) indexPlaces(true);
             else status.setText("已跳过照片 GPS 扫描。你仍可手动建行程并加入照片。 ");
         } else if (requestCode == LOCATION && locationPending) {
             locationPending = false;
@@ -625,6 +643,7 @@ public final class TripActivity extends ToolActivity {
         }
     }
 
+    /** 创建文字控件并设置字号、文字颜色，返回给上层排版。 */
     private TextView label(String value, int size) {
         TextView text = new TextView(this);
         text.setText(value);
@@ -633,8 +652,10 @@ public final class TripActivity extends ToolActivity {
         return text;
     }
 
+    /** 格式化当前日期。 */
     private static String date(long time) {
         return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE);
     }
+    /** 比较两次拍摄在本地日历上是否属于同一天。 */
     private static boolean sameDay(long first, long last) { return date(first).equals(date(last)); }
 }

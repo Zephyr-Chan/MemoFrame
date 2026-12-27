@@ -1,3 +1,4 @@
+<!-- 控件背景：唱片。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <gradient android:type="sweep" android:startColor="#101317" android:centerColor="#465059" android:endColor="#0A1116" />
     <stroke android:width="2dp" android:color="#403C4146"/>

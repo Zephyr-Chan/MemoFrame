@@ -1,3 +1,4 @@
+<!-- 控件背景：胶片底边。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient android:angle="270" android:startColor="#00000000" android:endColor="#F0000000" />
 </shape>

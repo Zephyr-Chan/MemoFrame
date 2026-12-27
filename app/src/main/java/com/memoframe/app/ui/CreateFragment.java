@@ -11,9 +11,12 @@ import com.memoframe.app.R;
 import com.memoframe.app.data.Stores;
 import com.memoframe.app.story.StoryTemplate;
 
+/** 连接创作模板、素材预览与作品档案，按用户选择打开编辑器。 */
 public final class CreateFragment extends Fragment {
+    /** 把 fragment_create.xml 交给父类，系统创建 Fragment 的视图时就按这份布局加载。 */
     public CreateFragment() { super(R.layout.fragment_create); }
 
+    /** 在视图创建后连接连接创作模板、素材预览与作品档案的操作入口。具体入口见 template。 */
     @Override public void onViewCreated(View root, Bundle state) {
         root.findViewById(R.id.journal_feature).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),YearJournalActivity.class)));
         root.findViewById(R.id.editorial).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),EditorialActivity.class)));
@@ -30,13 +33,12 @@ public final class CreateFragment extends Fragment {
         root.findViewById(R.id.magazine).setOnClickListener(view -> startActivity(MagazineActivity.open(requireContext())));
         UiMotion.press(root.findViewById(R.id.magazine));
         root.findViewById(R.id.photo_advice).setOnClickListener(v->startActivity(new android.content.Intent(requireContext(),PhotoAdviceActivity.class)));
-        root.findViewById(R.id.print_preview).setContentDescription("海报版式预览");
-        root.findViewById(R.id.motion_preview).setContentDescription("动态工坊");
         template(root, R.id.pair, StoryTemplate.PAIR, "coast", "shore");
         template(root, R.id.grid4, StoryTemplate.GRID4, "street", "tea", "shore", "coast");
         template(root, R.id.timeline, StoryTemplate.TIMELINE, "tea", "street");
     }
 
+    /** 从模板信息生成入口卡片，点击时检查当前素材是否满足选片要求。 */
     private void template(View root, int id, StoryTemplate template, String... samples) {
         View card = root.findViewById(id);
         UiMotion.press(card);
@@ -60,6 +62,7 @@ public final class CreateFragment extends Fragment {
         }
     }
 
+    /** 页面恢复时重新核对作品档案和创作模板。 */
     @Override public void onResume() {
         super.onResume();
         View root = requireView();

@@ -1,3 +1,4 @@
+<!-- 控件背景：日期文字遮罩。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient android:angle="270" android:startColor="#9707182A" android:centerColor="#18000000" android:endColor="#C0091627" />
 </shape>

@@ -24,7 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Horizontal contact sheet with a fixed number of rows and a centered date. */
+/** 以拍摄当天为中心显示相邻日期的照片，按可见内容更新日期。
+ * Horizontal contact sheet with a fixed number of rows and a centered date. */
 public final class DayStackActivity extends AppCompatActivity {
     private final List<Day> days = new ArrayList<>();
     private final List<Removal> removed = new ArrayList<>();
@@ -38,10 +39,12 @@ public final class DayStackActivity extends AppCompatActivity {
     private int cardWidth;
     private boolean busy;
 
+    /** 构造打开 DayStackActivity 的 Intent，用 anchor 传递入口参数。 */
     static android.content.Intent open(android.content.Context context, long anchor) {
         return new android.content.Intent(context, DayStackActivity.class).putExtra("anchor", anchor);
     }
 
+    /** 从 Intent 读出入口参数，初始化按日期分组的照片网格。关联操作可从 round、undo 的调用处定位。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         stores = Stores.get(this);
@@ -78,6 +81,7 @@ public final class DayStackActivity extends AppCompatActivity {
         RecyclerView list = new RecyclerView(this);
         GridLayoutManager layout = new GridLayoutManager(this, 2, RecyclerView.HORIZONTAL, false);
         layout.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            /** 根据这一行的类型分配宽度，分组标题跨满网格，普通卡片只占一列。 */
             @Override public int getSpanSize(int position) { return adapter.getItemViewType(position) == 0 ? 2 : 1; }
         });
         list.setLayoutManager(layout);
@@ -137,6 +141,7 @@ public final class DayStackActivity extends AppCompatActivity {
         });
     }
 
+    /** 依据当前拍摄日展开前后日期，用日期标题分开双栏照片。 */
     private void showDays(DayData data, RecyclerView list) {
         if (data.anchor() == null) {
             Toast.makeText(this, "找不到这张照片", Toast.LENGTH_SHORT).show();
@@ -174,6 +179,7 @@ public final class DayStackActivity extends AppCompatActivity {
         list.post(() -> ((GridLayoutManager) list.getLayoutManager())
                 .scrollToPositionWithOffset(target, Math.max(0, (list.getWidth() - cardWidth) / 2 - dp(16))));
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            /** 观察列表滚动位置，判断当前可见项目以及是否需要继续加载。 */
             @Override public void onScrolled(RecyclerView view, int dx, int dy) {
                 View nearest = view.findChildViewUnder(view.getWidth()/2f, view.getHeight()*.25f);
                 int position = nearest == null ? -1 : view.getChildAdapterPosition(nearest);
@@ -184,6 +190,7 @@ public final class DayStackActivity extends AppCompatActivity {
         updateUndo();
     }
 
+    /** 移出当前选择并重新定位到仍然存在的照片，支持用户在时间线中继续检查相邻日期。 */
     private void remove(Day day, Photo photo, PhotoAdapter photoAdapter) {
         int position = day.photos.indexOf(photo);
         if (busy || position < 0) return;
@@ -203,6 +210,7 @@ public final class DayStackActivity extends AppCompatActivity {
         });
     }
 
+    /** 从最近一次可撤销记录中恢复条目，同步画面和本轮计数。 */
     private void undo() {
         if (busy || removed.isEmpty()) return;
         Removal item = removed.get(removed.size() - 1);
@@ -224,18 +232,21 @@ public final class DayStackActivity extends AppCompatActivity {
         });
     }
 
+    /** 根据能否恢复上一项更新撤销按钮。 */
     private void updateUndo() {
         undo.setText(removed.isEmpty() ? "撤销" : "撤销整理 · " + removed.size());
         undo.setAlpha(removed.isEmpty() ? .5f : 1f);
         undo.setEnabled(!removed.isEmpty() && !busy);
     }
 
+    /** 创建用于纵向排列内容的容器。 */
     private LinearLayout column() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         return view;
     }
 
+    /** 创建文字控件并设置字号、文字颜色、字重，返回给上层排版。 */
     private TextView label(String text, int size, int color, boolean medium) {
         TextView view = new TextView(this);
         view.setText(text);
@@ -245,6 +256,7 @@ public final class DayStackActivity extends AppCompatActivity {
         return view;
     }
 
+    /** 为控件设置圆角外观。 */
     private GradientDrawable round(int color, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
@@ -252,11 +264,13 @@ public final class DayStackActivity extends AppCompatActivity {
         return shape;
     }
 
+    /** 根据当前屏幕密度，把布局所用的 dp 换算成像素。 */
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private record Cell(Day day, int photo) {}
     private final class DaysAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final List<Cell> cells = new ArrayList<>();
+        /** 重新同步当前内容，通知列表按最新数据重新绑定可见行。 */
         void refresh() {
             cells.clear();
             for (Day day: days) {
@@ -265,11 +279,14 @@ public final class DayStackActivity extends AppCompatActivity {
             }
             notifyDataSetChanged();
         }
+        /** 按照片标识确定当前网格位置，日期标题行不会改变返回时的目标照片。 */
         int positionOf(Day day) {
             for(int i=0;i<cells.size();i++) if(cells.get(i).day()==day) return i;
             return 0;
         }
+        /** 按当前位置区分不同类型的行，决定应创建哪一种布局。 */
         @Override public int getItemViewType(int position) { return cells.get(position).photo()<0?0:1; }
+        /** 为以拍摄当天为中心显示相邻日期的照片创建列表行，由 ViewHolder 保存控件引用，滚动复用时只需换数据。 */
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type) {
             if(type==1) return new PhotoAdapter(null).onCreateViewHolder(parent,type);
             TextView heading=label("",12,0xffb2b2ba,false);
@@ -278,12 +295,15 @@ public final class DayStackActivity extends AppCompatActivity {
             heading.setLayoutParams(new RecyclerView.LayoutParams(dp(46),-1));
             return new RecyclerView.ViewHolder(heading) {};
         }
+        /** 取当前位置的照片重新填充复用的卡片。 */
         @Override public void onBindViewHolder(RecyclerView.ViewHolder holder,int position) {
             Cell cell=cells.get(position);
             if(cell.photo()<0) ((TextView)holder.itemView).setText(cell.day().date.getMonthValue()+" 月\n"+cell.day().date.getDayOfMonth()+" 日\n\n"+cell.day().photos.size()+" 张");
             else cell.day().photoAdapter.onBindViewHolder((PhotoHolder)holder,cell.photo());
         }
+        /** 以 cells 的当前长度作为列表行数，供 RecyclerView 分配可见卡片。 */
         @Override public int getItemCount() {return cells.size();}
+        /** 解除 photo.image 的旧图请求，让这行可以绑定下一项。 */
         @Override public void onViewRecycled(RecyclerView.ViewHolder holder) {
             if(holder instanceof PhotoHolder photo) PhotoGrid.clear(photo.image);
         }
@@ -291,8 +311,11 @@ public final class DayStackActivity extends AppCompatActivity {
 
     private final class PhotoAdapter extends RecyclerView.Adapter<PhotoHolder> {
         final Day day;
+        /** 初始化 PhotoAdapter，将day保存在实例中。 */
         PhotoAdapter(Day day) { this.day = day; setHasStableIds(true); }
+        /** 按记录自身的 ID 标识卡片，插入或排序后原来那条内容仍可被识别。 */
         @Override public long getItemId(int position) { return day.photos.get(position).id(); }
+        /** 为以拍摄当天为中心显示相邻日期的照片创建列表行，由 ViewHolder 保存控件引用，滚动复用时只需换数据。 */
         @Override public PhotoHolder onCreateViewHolder(ViewGroup parent, int type) {
             FrameLayout frame = new FrameLayout(DayStackActivity.this);
             RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(-2, -1);
@@ -312,6 +335,10 @@ public final class DayStackActivity extends AppCompatActivity {
             frame.addView(name, overlay);
             return new PhotoHolder(frame, image, name);
         }
+        /**
+         * 取当前位置的照片重新填充复用的卡片，为本次内容绑定点击回调。
+         * 通过 Intent 的 ids、photo、safe_browse 传递这次操作所需参数。
+         */
         @Override public void onBindViewHolder(PhotoHolder holder, int position) {
             Photo photo = day.photos.get(position);
             PhotoGrid.show(holder.image, photo);
@@ -331,13 +358,16 @@ public final class DayStackActivity extends AppCompatActivity {
                 return true;
             });
         }
+        /** 以 day.photos 的当前长度作为列表行数，供 RecyclerView 分配可见卡片。 */
         @Override public int getItemCount() { return day.photos.size(); }
+        /** 解除 holder.image 的旧图请求，让这行可以绑定下一项。 */
         @Override public void onViewRecycled(PhotoHolder holder) { PhotoGrid.clear(holder.image); }
     }
 
     private static final class PhotoHolder extends RecyclerView.ViewHolder {
         final ImageView image;
         final TextView name;
+        /** 保存列表行的控件和操作入口，数据变化时复用这行的视图。 */
         PhotoHolder(View view, ImageView image, TextView name) { super(view); this.image = image; this.name = name; }
     }
 
@@ -346,6 +376,7 @@ public final class DayStackActivity extends AppCompatActivity {
         final List<Photo> photos;
         final PhotoAdapter photoAdapter;
         long anchor = -1;
+        /** 创建 Day，保存date、photos供后续方法使用。 */
         Day(LocalDate date, List<Photo> photos) {
             this.date = date;
             this.photos = new ArrayList<>(photos);

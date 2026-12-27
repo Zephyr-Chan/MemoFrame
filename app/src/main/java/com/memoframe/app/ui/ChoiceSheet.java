@@ -14,14 +14,18 @@ import android.widget.TextView;
 import com.memoframe.app.R;
 import java.util.function.IntConsumer;
 
-/** Small option lists shared by the deck, library and settings. */
+/** 统一展示选项列表，把用户选中的位置回传给发起页面。
+ * Small option lists shared by the deck, library and settings. */
 final class ChoiceSheet {
+    /** 本类只提供静态入口，隐藏构造方法以免调用方创建多余实例。 */
     private ChoiceSheet() {}
 
+    /** 为未指定的说明或选中项传入默认参数，再调用完整选项面板。 */
     static void show(Context context, String title, String[] labels, int selected, IntConsumer choose) {
         show(context, title, "", labels, selected, choose);
     }
 
+    /** 按标题、说明和选项创建选择弹层，标记当前值，点击后回传选项下标。后台结果到达时如果页面已经关闭，就跳过本次界面更新。 */
     static void show(Context context, String title, String note, String[] labels, int selected, IntConsumer choose) {
         if (context instanceof android.app.Activity activity && (activity.isFinishing() || activity.isDestroyed())) return;
         Dialog dialog = new Dialog(context);

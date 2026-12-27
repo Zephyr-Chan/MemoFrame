@@ -12,6 +12,7 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import com.memoframe.app.revisit.RevisitStore.Alignment;
 
+/** 将旧照片叠加到取景区域，便于拍摄时对齐构图。 */
 public final class AlignmentView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final ScaleGestureDetector gestures;
@@ -20,9 +21,11 @@ public final class AlignmentView extends View {
     private float opacity = .45f, split = .5f, previousX, previousY;
     private boolean grid = true;
 
+    /** 先初始化父控件，再为当前视图绑定手势识别与点击回调。 */
     public AlignmentView(Context context, AttributeSet attrs) {
         super(context, attrs);
         gestures = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            /** 读取本次捏合的缩放变化量，围绕手势焦点更新画面。 */
             @Override public boolean onScale(ScaleGestureDetector detector) {
                 transform = new Alignment(clamp(transform.scale() * detector.getScaleFactor(), .55f, 4f), transform.x(), transform.y());
                 invalidate();
@@ -31,6 +34,7 @@ public final class AlignmentView extends View {
         });
     }
 
+    /** 绑定需要对齐的两张照片。 */
     public void images(Bitmap reference, Bitmap newer) {
         this.reference = reference;
         this.newer = newer;
@@ -38,12 +42,18 @@ public final class AlignmentView extends View {
         invalidate();
     }
 
+    /** 把缩放和平移参数应用到旧照叠层，帮助用户在取景器中对齐。 */
     public void align(Alignment value) { transform = value; invalidate(); }
+    /** 直接返回实例中保存的 transform，读取过程中不重新计算。 */
     public Alignment alignment() { return transform; }
+    /** 设置对照照片叠加层的透明程度。 */
     public void opacity(float value) { opacity = value; invalidate(); }
+    /** 设置新旧画面的分界位置，供下一次绘制使用。 */
     public void split(float value) { split = value; invalidate(); }
+    /** 切换取景辅助网格的显示状态。 */
     public void toggleGrid() { grid = !grid; invalidate(); }
 
+    /** 在画布上按先后次序绘制底色、线段。 */
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (newer == null) {
@@ -64,6 +74,7 @@ public final class AlignmentView extends View {
         }
     }
 
+    /** 在当前对齐视图中计算缩放和平移，把照片画到这次手势确定的位置。 */
     private void drawPhoto(Canvas canvas, Bitmap image, Alignment position, int alpha, boolean fill) {
         float xRatio = (float) getWidth() / image.getWidth(), yRatio = (float) getHeight() / image.getHeight();
         float ratio = (fill ? Math.max(xRatio, yRatio) : Math.min(xRatio, yRatio)) * position.scale();
@@ -74,6 +85,7 @@ public final class AlignmentView extends View {
         canvas.drawBitmap(image, null, new RectF(x, y, x + width, y + height), paint);
     }
 
+    /** 按可视范围绘制辅助网格线。 */
     private void drawGrid(Canvas canvas) {
         paint.setColor(Color.WHITE);
         paint.setAlpha(82);
@@ -84,6 +96,7 @@ public final class AlignmentView extends View {
         }
     }
 
+    /** 把触摸事件分发给手势识别器，并按是否已接管决定后续事件归属。 */
     @Override public boolean onTouchEvent(MotionEvent event) {
         gestures.onTouchEvent(event);
         switch (event.getActionMasked()) {
@@ -108,7 +121,9 @@ public final class AlignmentView extends View {
         return true;
     }
 
+    /** 通过标准 View 点击入口分发操作，让触摸和辅助功能触发同一行为。 */
     @Override public boolean performClick() { super.performClick(); return true; }
 
+    /** 将操作值限制在允许的上下界之间。 */
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
 }

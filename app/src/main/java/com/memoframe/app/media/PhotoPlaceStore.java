@@ -7,7 +7,8 @@ import com.memoframe.app.data.MemoryDb;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Owns confirmed photo coordinates and the map album's location gaps. */
+/** 保存照片的地点关联与地名，供地图按地点查询。
+ * Owns confirmed photo coordinates and the map album's location gaps. */
 public final class PhotoPlaceStore {
     public record Located(Photo photo, double latitude, double longitude, String label) {}
     public record Album(List<Located> located, List<Photo> missing) {}
@@ -15,8 +16,10 @@ public final class PhotoPlaceStore {
     private final MemoryDb db;
     private final MediaLibrary media;
 
+    /** 保存数据库与媒体素材仓库的引用，后续通过标识联查照片与内容。 */
     public PhotoPlaceStore(MemoryDb db, MediaLibrary media) { this.db = db; this.media = media; }
 
+    /** 查找指定相册的关联信息。联查 media_asset、photo_place。 */
     public Album album() {
         String visible = MediaLibrary.ACTIVE;
         List<Located> located = new ArrayList<>();
@@ -35,7 +38,8 @@ public final class PhotoPlaceStore {
         return new Album(List.copyOf(located), List.copyOf(missing));
     }
 
-    /** A confirmed photo location takes precedence over a legacy trip location. */
+    /** 生成页面需要显示的标签。涉及的数据表为 photo_place、trip_photo，以占位参数限制查询范围。
+     *  A confirmed photo location takes precedence over a legacy trip location. */
     public String label(long asset, PlaceNames names) {
         String id = Long.toString(asset);
         String query = "SELECT label,latitude,longitude FROM photo_place WHERE asset_id=?"
@@ -46,6 +50,10 @@ public final class PhotoPlaceStore {
         }
     }
 
+    /**
+     * 校验经纬度是否有效，再保存本次定位及关联的照片标识。
+     * 只有执行到 setTransactionSuccessful 才提交，提前抛错时 finally 结束事务并回滚。
+     */
     public void save(long photo, double latitude, double longitude, String label) {
         if (!Double.isFinite(latitude) || latitude < -90 || latitude > 90
                 || !Double.isFinite(longitude) || longitude < -180 || longitude > 180) {

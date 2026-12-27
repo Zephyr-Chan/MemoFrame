@@ -1,8 +1,24 @@
+<!-- 资源：作品档案的筛选与布局状态。 -->
 <resources>
-    <style name="ArchiveTab" parent="NavItem">
+    <style name="ArchiveTab">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">48dp</item>
-        <item name="android:layout_marginHorizontal">4dp</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:background">@drawable/archive_tab</item>
+        <item name="android:textColor">@color/archive_ink</item>
         <item name="android:textSize">14sp</item>
+    </style>
+    <style name="ArchiveViewButton">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">46dp</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:tint">@color/archive_ink</item>
+        <item name="android:background">@drawable/archive_tab</item>
     </style>
     <string name="archive_all">全部</string>
     <string name="archive_drafts">草稿</string>

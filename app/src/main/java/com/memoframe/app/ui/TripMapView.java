@@ -11,14 +11,17 @@ import com.memoframe.app.trip.TripPoint;
 import java.util.ArrayList;
 import java.util.List;
 
-/** An offline, native coordinate map for the trip's photo places and recorded route. */
+/** 将行程坐标投影到视图，绘制点位和线路。
+ * An offline, native coordinate map for the trip's photo places and recorded route. */
 public final class TripMapView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<TripPoint> points = new ArrayList<>();
     private final float density;
     private final RectF bounds = new RectF();
 
+    /** 把省略的参数补成默认值，再调用同类的完整构造方法。 */
     public TripMapView(Context context) { this(context, null); }
+    /** 调用父类初始化视图，再设置本控件显示或接收手势所需的初始状态。 */
     public TripMapView(Context context, AttributeSet attrs) {
         super(context, attrs);
         density = getResources().getDisplayMetrics().density;
@@ -26,12 +29,14 @@ public final class TripMapView extends View {
         setContentDescription("行程坐标地图");
     }
 
+    /** 替换轨迹点集合并请求重绘，使线路对应刚才取得的定位数据。 */
     public void setPoints(List<TripPoint> places) {
         points.clear();
         points.addAll(places);
         invalidate();
     }
 
+    /** 在画布上按先后次序绘制圆角区、线段、标签、路径。 */
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float inset = dp(3);
@@ -112,5 +117,6 @@ public final class TripMapView extends View {
         }
     }
 
+    /** 根据当前屏幕密度，把布局所用的 dp 换算成像素。 */
     private int dp(int value) { return Math.round(value * density); }
 }

@@ -11,10 +11,13 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 
-/** Shared page primitives. Each renderer still owns its typography, coordinates and image resolution. */
+/** 复用画布的居中裁切与文字绘制逻辑。
+ * Shared page primitives. Each renderer still owns its typography, coordinates and image resolution. */
 public final class PageDrawing {
+    /** 本类只提供静态入口，隐藏构造方法以免调用方创建多余实例。 */
     private PageDrawing() {}
 
+    /** 比较原图和目标框的比例，等比放大后从中心裁去框外内容。 */
     public static void centerCrop(Canvas canvas, Bitmap image, RectF box, Paint imagePaint) {
         float fit = Math.max(box.width() / image.getWidth(), box.height() / image.getHeight());
         float cropWidth = box.width() / fit, cropHeight = box.height() / fit;
@@ -25,6 +28,7 @@ public final class PageDrawing {
         canvas.drawBitmap(image, source, box, imagePaint);
     }
 
+    /** 依据字体测量值和可用宽度处理成行，把文字放到当前纸面指定的位置。 */
     public static void text(Canvas canvas, String value, float x, float y, int width, float size,
                              int color, int lines, Typeface typeface) {
         String content = value == null ? "" : value;

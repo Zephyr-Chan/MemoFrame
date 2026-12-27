@@ -1,3 +1,4 @@
+<!-- 资源：应用颜色及日夜模式下的同名覆盖值。 -->
 <resources>
     <color name="paper">#15131C</color>
     <color name="ink">#F3F0FA</color>

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
 
+/** 根据入口类型展示整理队列和媒体操作，统一处理选择结果。 */
 public final class MediaActivity extends ToolActivity {
     private final androidx.activity.result.ActivityResultLauncher<IntentSenderRequest> trashPrompt =
             registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), result -> {
@@ -48,14 +49,17 @@ public final class MediaActivity extends ToolActivity {
     private final List<SimilarRemoval> similarRemoved = new ArrayList<>();
     private boolean similarBusy;
 
+    /** 构造打开 MediaActivity 的 Intent，用 mode 传递入口参数。 */
     public static Intent open(Context context, String mode) {
         return new Intent(context, MediaActivity.class).putExtra("mode", mode);
     }
 
+    /** 按选中项的标识打开详情。 */
     public static Intent detail(Context context, long id) {
         return open(context, "detail").putExtra("photo", id);
     }
 
+    /** 从 Intent 读出入口参数，初始化当前整理队列。关联操作可从 analyze、trash 的调用处定位。 */
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved != null) {
@@ -81,17 +85,20 @@ public final class MediaActivity extends ToolActivity {
         }
     }
 
+    /** 把 trash、batch 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLongArray("trash", pendingTrash);
         state.putInt("batch", batch);
         super.onSaveInstanceState(state);
     }
 
+    /** 销毁时取消后台请求，取消后由父页面释放当前界面。 */
     @Override protected void onDestroy() {
         if (analysis != null) analysis.cancel();
         super.onDestroy();
     }
 
+    /** 按选中项的标识打开详情。可从「照片详情」、「取消珍藏」定位这段界面代码。 */
     private void detail() {
         title("照片详情");
         long id = getIntent().getLongExtra("photo", -1);
@@ -113,12 +120,14 @@ public final class MediaActivity extends ToolActivity {
         });
     }
 
+    /** 创建照片展示控件。 */
     private void picture(Photo photo) {
         ImageView image = PhotoGrid.largeImage(this);
         PhotoGrid.show(image, photo);
         content(image);
     }
 
+    /** 读取本轮需要比较的照片，异步分析后按结果显示近似组和可处理记录。 */
     private void analyze() {
         title("相似与重复");
         clearActions();
@@ -148,6 +157,7 @@ public final class MediaActivity extends ToolActivity {
                 });
     }
 
+    /** 从候选分组中选择需要继续检查的范围，下一步展示对照内容供用户确认。 */
     private void chooseSimilar() {
         List<Photo> candidates=new ArrayList<>();
         for(SimilarGroup group:similarGroups) {
@@ -164,6 +174,7 @@ public final class MediaActivity extends ToolActivity {
         });
     }
 
+    /** 依次列出相似候选的对照行，按组显示用户可以保留或移出的内容。 */
     private void renderSimilarGroups(int scrollY) {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -216,10 +227,11 @@ public final class MediaActivity extends ToolActivity {
         }
         content(scroll);
         scroll.post(() -> scroll.scrollTo(0, Math.max(0, scrollY)));
-        if (!hasAction("撤销上滑")) action("撤销上滑", this::undoSimilar);
-        if (!hasAction("查看待清理")) action("查看待清理", () -> startActivity(open(this, "trash")));
+        addActionIfAbsent("撤销上滑", this::undoSimilar);
+        addActionIfAbsent("查看待清理", () -> startActivity(open(this, "trash")));
     }
 
+    /** 把一张候选照片的缩略图、信息和勾选入口绑定到比较行。 */
     private void addSimilarRow(LinearLayout card, SimilarGroup group, int row, String name) {
         LinearLayout rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.HORIZONTAL);
@@ -271,6 +283,7 @@ public final class MediaActivity extends ToolActivity {
         }
     }
 
+    /** 记录当前纵向滚动位置以便返回时复位。 */
     private int scrollYOf(View view) {
         View parent = (View) view.getParent();
         while (parent != null && !(parent instanceof ScrollView)) {
@@ -280,6 +293,7 @@ public final class MediaActivity extends ToolActivity {
         return parent instanceof ScrollView scroll ? scroll.getScrollY() : 0;
     }
 
+    /** 记录当前横向滚动位置供列表刷新后恢复。 */
     private int horizontalScrollXOf(View view) {
         android.view.ViewParent parent = view.getParent();
         while (parent != null) {
@@ -289,6 +303,7 @@ public final class MediaActivity extends ToolActivity {
         return 0;
     }
 
+    /** 仅将这次复核后确认的项目移到待清理队列，留出撤销机会。 */
     private void stageSimilar(SimilarGroup group, int row, Photo photo, int scrollY, int scrollX) {
         int position = group.rows.get(row).indexOf(photo);
         if (position < 0 || similarBusy) return;
@@ -311,6 +326,7 @@ public final class MediaActivity extends ToolActivity {
         });
     }
 
+    /** 取回最近一次处理的候选组，还原勾选状态并同步待清理数量。 */
     private void undoSimilar() {
         if (similarBusy) return;
         if (similarRemoved.isEmpty()) {
@@ -336,6 +352,7 @@ public final class MediaActivity extends ToolActivity {
         });
     }
 
+    /** 创建文字控件并设置字号、文字颜色、字重，返回给上层排版。 */
     private TextView text(String value, int size, int color, boolean medium) {
         TextView view = new TextView(this);
         view.setText(value);
@@ -344,6 +361,7 @@ public final class MediaActivity extends ToolActivity {
         if (medium) view.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         return view;
     }
+    /** 为控件设置圆角外观。 */
     private GradientDrawable round(int fill, int radius, int stroke) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(fill);
@@ -355,11 +373,15 @@ public final class MediaActivity extends ToolActivity {
     private static final class SimilarGroup {
         final List<List<Photo>> rows = List.of(new ArrayList<>(), new ArrayList<>());
         final int[] offsets = new int[2];
+        /** 初始化 SimilarGroup，将照片集合保存在实例中。 */
         SimilarGroup(List<Photo> photos) {
             for (int i = 0; i < photos.size(); i++) rows.get(i % 2).add(photos.get(i));
         }
+        /** 返回当前候选集合的数量。 */
         int count() { return rows.get(0).size() + rows.get(1).size(); }
+        /** 判断当前分组是否都没有照片。 */
         boolean allEmpty() { return count() == 0; }
+        /** 将分组中的照片合成一个可以连续浏览的列表。 */
         List<Photo> all() { List<Photo> photos = new ArrayList<>(rows.get(0)); photos.addAll(rows.get(1)); return photos; }
     }
     private record SimilarRemoval(SimilarGroup group, int row, int position, Photo photo, int scrollY, int scrollX,
@@ -368,6 +390,7 @@ public final class MediaActivity extends ToolActivity {
     private record TrashRows(List<Photo> photos, Map<Long, String> reasons) {}
     private record TrashRequest(long[] ids, android.content.IntentSender sender) {}
 
+    /** 列出用户之前放入待清理的媒体，勾选后才进入系统复核。 */
     private void trash(String outcome) {
         title("待清理");
         clearActions();
@@ -399,6 +422,7 @@ public final class MediaActivity extends ToolActivity {
         });
     }
 
+    /** 把用户已确认的媒体地址交给系统处理。这里提交的是本次选中的 URI，最终状态要等系统确认后再核对。 */
     private void requestTrash(List<Photo> selected) {
         enableActions(false);
         run(() -> {

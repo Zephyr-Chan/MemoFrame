@@ -23,7 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Themed memory collections with a month rail and an editorial memory feed. */
+/** 打开指定记忆文件夹，展示其中的事件并管理归属。
+ * Themed memory collections with a month rail and an editorial memory feed. */
 public final class CollectionActivity extends ToolActivity {
     private static final String ALL = "全部";
     private long collection;
@@ -34,8 +35,10 @@ public final class CollectionActivity extends ToolActivity {
     private LinearLayout tiles;
     private boolean addOnOpen;
 
+    /** 构造打开 CollectionActivity 的 Intent，供其他页面或系统组件发起跳转。 */
     public static android.content.Intent open(Context context) { return new android.content.Intent(context, CollectionActivity.class); }
 
+    /** 从 Intent 读出入口参数，初始化文件夹和事件列表。具体入口见 showCollections。 */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         collection = state == null ? getIntent().getLongExtra("collection", 0) : state.getLong("collection", 0);
@@ -47,17 +50,20 @@ public final class CollectionActivity extends ToolActivity {
         });
     }
 
+    /** 返回时根据当前文件夹编号决定打开时间线还是显示全部文件夹。 */
     @Override protected void onResume() {
         super.onResume();
         if (collection > 0) showTimeline(); else showCollections();
     }
 
+    /** 把 collection、month 写入 Bundle，系统重建时按相同的键恢复选择。 */
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong("collection", collection);
         state.putString("month", selectedMonth);
         super.onSaveInstanceState(state);
     }
 
+    /** 读取文件夹卡片，为每项绑定封面、条目数和进入时间线的点击操作。 */
     private void showCollections() {
         title("记忆文件夹");
         status.setText("建立自己的主题文件夹，再把记忆事件按时间脉络收进去。 ");
@@ -94,6 +100,7 @@ public final class CollectionActivity extends ToolActivity {
         });
     }
 
+    /** 为文件夹或记忆事件创建预览控件，绑定图像、标题和打开入口。 */
     private View tile(MemoryCollectionStore.Card card) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -120,6 +127,7 @@ public final class CollectionActivity extends ToolActivity {
         return panel;
     }
 
+    /** 从输入框取出文件夹名称与分类，确认后创建并重新读取文件夹列表。 */
     private void createCollection() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -135,6 +143,7 @@ public final class CollectionActivity extends ToolActivity {
                 .show();
     }
 
+    /** 根据选中文件夹取回事件和封面，按拍摄日期分组装配时间线。 */
     private void showTimeline() {
         long selected = collection;
         run(() -> new ProjectFeed(stores.collections.get(selected), stores.collections.timeline(selected),
@@ -171,6 +180,7 @@ public final class CollectionActivity extends ToolActivity {
     private record ProjectFeed(MemoryCollectionStore.Card project, List<MemoryCollectionStore.Item> items,
                                List<MemoryStore.Card> details) {}
 
+    /** 将已有的记忆事件链接到当前文件夹，然后重新读取时间线。 */
     private void addMemory() {
         long owner = collection;
         run(() -> stores.memories.selectable(), photos -> {
@@ -191,6 +201,7 @@ public final class CollectionActivity extends ToolActivity {
         });
     }
 
+    /** 打开当前文件夹可用的管理选项，把用户确认的动作送到对应编辑入口。 */
     private void projectMenu(MemoryCollectionStore.Card card) {
         new AlertDialog.Builder(this).setTitle(card.title()).setItems(new String[]{"编辑名称与主题", "删除项目"}, (dialog, which) -> {
             if (which == 0) editProject(card);
@@ -203,6 +214,7 @@ public final class CollectionActivity extends ToolActivity {
         }).show();
     }
 
+    /** 以原文件夹的名称和说明预填编辑框，确认后保存变化并刷新卡片。 */
     private void editProject(MemoryCollectionStore.Card card) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -217,6 +229,7 @@ public final class CollectionActivity extends ToolActivity {
                 }, saved -> showTimeline())).show();
     }
 
+    /** 为用户输入创建带提示的编辑框。 */
     private EditText field(String hint) {
         EditText field = new EditText(this);
         field.setHint(hint);
@@ -225,6 +238,7 @@ public final class CollectionActivity extends ToolActivity {
         return field;
     }
 
+    /** 创建文字控件并设置字号、文字颜色，返回给上层排版。 */
     private TextView text(String value, int size, int color) {
         TextView label = new TextView(this);
         label.setText(value);
@@ -233,8 +247,10 @@ public final class CollectionActivity extends ToolActivity {
         return label;
     }
 
+    /** 把月份转换成可展示的日期标签。 */
     private static String month(long time) {
         return java.time.Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM", Locale.ROOT));
     }
+    /** 格式化当前日期。 */
     private static String date(long time) { return java.time.Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().toString(); }
 }

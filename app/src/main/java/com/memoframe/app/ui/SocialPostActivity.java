@@ -12,13 +12,21 @@ import androidx.appcompat.app.AlertDialog;
 import com.memoframe.app.social.SocialStore;
 import static com.memoframe.app.ui.PhotoViews.*;
 
+/** 加载本机单帖和评论，处理喜欢、回复和作者操作。 */
 public final class SocialPostActivity extends ToolActivity {
     private long postId;
     private boolean busy;
+    /** 构造打开 SocialPostActivity 的 Intent，用 post 传递入口参数。 */
     public static Intent open(Context context,long id){return new Intent(context,SocialPostActivity.class).putExtra("post",id);}
+    /** 从 Intent 读出入口参数，初始化当前帖子与评论。 */
     @Override protected void onCreate(Bundle state){super.onCreate(state);postId=getIntent().getLongExtra("post",-1);title("瞬间详情");}
+    /** 每次返回前台都调用 load，保证显示的是本次返回时的内容。 */
     @Override protected void onResume(){super.onResume();load();}
     private record Detail(SocialStore.Post post,java.util.List<SocialStore.Comment> comments){}
+    /**
+     * 加载所需内容，根据选择打开 GalleryActivity。
+     * 通过 Intent 的 ids、photo、safe_browse 传递这次操作所需参数。
+     */
     private void load(){
         run(()->new Detail(stores.social.post(postId),stores.social.comments(postId)),data->{
             var post=data.post();ScrollView scroll=new ScrollView(this);LinearLayout page=column(this);page.setPadding(dp(8),dp(8),dp(8),dp(24));
@@ -58,6 +66,7 @@ public final class SocialPostActivity extends ToolActivity {
                     .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->run(()->{stores.social.delete(postId);return true;},ok->finish())).show());
         },e->{status.setText(errorMessage(e));clearActions();});
     }
+    /** 向当前动态添加评论。显示后重新绑定确认按钮，校验失败时可留在对话框内修改。 */
     private void comment(){
         EditText field=new EditText(this);field.setHint("写下评论…");field.setMaxLines(5);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});

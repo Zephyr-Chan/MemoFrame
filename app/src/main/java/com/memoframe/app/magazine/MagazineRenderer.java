@@ -17,7 +17,8 @@ import com.memoframe.app.media.Photo;
 import com.memoframe.app.media.PhotoBitmaps;
 import java.io.IOException;
 
-/** Produces either a swipe-friendly long JPEG or a multipage PDF from the saved magazine pages. */
+/** 按版式在 Canvas 绘制杂志页，协调图片区域与标题留白。
+ * Produces either a swipe-friendly long JPEG or a multipage PDF from the saved magazine pages. */
 public final class MagazineRenderer {
     public record Result(Uri uri, String mime) {}
     private static final int PAPER = 0xfff4f0e7, INK = 0xff202a27, GREEN = 0xff375b4d, GOLD = 0xffb17c4d;
@@ -25,8 +26,10 @@ public final class MagazineRenderer {
     private final Context context;
     private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
+    /** 从传入的页面取得应用上下文，供 MagazineRenderer 后续访问系统资源。 */
     public MagazineRenderer(Context context) { this.context = context.getApplicationContext(); }
 
+    /** 在预览尺寸下绘制当前内容，供用户确认后再导出大图。 */
     public Bitmap preview(Magazine issue,Magazine.Page page,int width) throws IOException {
         Bitmap bitmap=Bitmap.createBitmap(width,Math.round(width*PAGE_HEIGHT/(float)WIDTH),Bitmap.Config.RGB_565);
         try{Canvas canvas=new Canvas(bitmap);canvas.scale(width/(float)WIDTH,width/(float)WIDTH);
@@ -34,6 +37,7 @@ public final class MagazineRenderer {
         }catch(IOException|RuntimeException error){bitmap.recycle();throw error;}
     }
 
+    /** 先检查期刊是否有内容，再按所选输出类型决定是绘制连续长图还是逐页生成 PDF。 */
     public Result export(Magazine issue, boolean pdf) throws IOException {
         if (issue.pages().isEmpty()) throw new IllegalArgumentException("杂志里还没有页面");
         String mime = pdf ? "application/pdf" : "image/jpeg";
@@ -49,6 +53,7 @@ public final class MagazineRenderer {
         return new Result(output, mime);
     }
 
+    /** 按页面顺序在同一长画布上绘制，导出为连续图片。绘制结束后在 finally 中释放本次生成的中间位图。 */
     private void writeLongImage(java.io.OutputStream stream, Magazine issue) throws IOException {
         int height = PAGE_HEIGHT * issue.pages().size();
         Bitmap bitmap = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.RGB_565);
@@ -66,6 +71,7 @@ public final class MagazineRenderer {
         }
     }
 
+    /** 逐页建立 PDF 画布并绘制当页照片和标题，完成后写入目标文件。 */
     private void writePdf(java.io.OutputStream stream, Magazine issue) throws IOException {
         PdfDocument document = new PdfDocument();
         try {
@@ -80,6 +86,7 @@ public final class MagazineRenderer {
         }
     }
 
+    /** 用页面类型区分封面与内页，按对应的图片框和文字留白绘制单页。 */
     private void drawPage(Canvas canvas, Magazine issue, Magazine.Page page, int index, int total) throws IOException {
         canvas.drawColor(PAPER);
         if ("COVER".equals(page.type())) {
@@ -128,6 +135,7 @@ public final class MagazineRenderer {
         text(canvas, footer, 58, 1312, WIDTH - 116, 16, 0xff7a817b, 1, Typeface.DEFAULT);
     }
 
+    /** 用目标框和原图宽高求出能放下整张照片的比例，计算左右或上下的留白。 */
     private void photoFit(Canvas canvas,Photo photo,RectF box)throws IOException{
         Bitmap bitmap=PhotoBitmaps.decode(context.getContentResolver(),photo.uri(context.getFilesDir()),1500);
         try{float scale=Math.min(box.width()/bitmap.getWidth(),box.height()/bitmap.getHeight());
@@ -136,6 +144,7 @@ public final class MagazineRenderer {
         }finally{bitmap.recycle();}
     }
 
+    /** 取得指定位置的照片。 */
     private void photo(Canvas canvas, Photo photo, RectF box) throws IOException {
         Bitmap image = PhotoBitmaps.decode(context.getContentResolver(), photo.uri(context.getFilesDir()), 1500);
         try {
@@ -145,6 +154,7 @@ public final class MagazineRenderer {
         }
     }
 
+    /** 排定图片或文字的位置。 */
     private static String place(String saved, Photo photo) {
         if (saved != null && !saved.isBlank()) return saved;
         return photo == null ? "" : photo.date().toString();

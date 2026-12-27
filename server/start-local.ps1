@@ -1,7 +1,9 @@
+# Start the local HTTP service backed by SQLite.
 $ErrorActionPreference = 'Stop'
 $server = Join-Path $PSScriptRoot 'community.py'
 $db = Join-Path $PSScriptRoot 'community.sqlite3'
 $health = 'http://127.0.0.1:8765/v1/health'
+# Query the local health endpoint and verify that the expected service answered.
 function Test-MemoFrameHealth {
     try { return (Invoke-RestMethod $health -TimeoutSec 2).ok -eq $true }
     catch { return $false }

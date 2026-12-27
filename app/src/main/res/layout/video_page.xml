@@ -1,3 +1,4 @@
+<!-- 布局：单条视频的播放画面。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000"
     android:clickable="true" android:focusable="true" android:contentDescription="@string/video_play">

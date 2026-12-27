@@ -1,3 +1,4 @@
+<!-- 资源：界面主题与控件基础样式。 -->
 <resources>
     <style name="EditorialIcon">
         <item name="android:layout_width">44dp</item>
